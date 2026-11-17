@@ -62,7 +62,7 @@ class CoverageTest {
         assertThat(coverage.outcome("1987 Montgomery/Allmänt/Budget.xlsx"))
                 .satisfies(o -> assertThat(o.status()).isEqualTo(Status.LEFT_OUT))
                 .satisfies(o -> assertThat(o.where()).isEqualTo("the committees' working files"));
-        assertThat(coverage.outcome("3. Sångböcker/Sånghäfte_2001.pdf").status()).isEqualTo(Status.PENDING);
+        assertThat(coverage.outcome("3. Sångböcker/Sånghäfte_2001.pdf").targets()).containsExactly(Map.entry("archive.document", "Spexbok (new)"));
         assertThat(coverage.outcome("1987 Montgomery/Allmänt/Direction/Turnéer/LOMBARDI.TTF"))
                 .satisfies(o -> assertThat(o.status()).isEqualTo(Status.NOT_TAKEN))
                 .satisfies(o -> assertThat(o.where()).startsWith("font: not a type"));

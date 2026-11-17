@@ -34,10 +34,24 @@ public final class Documents {
 
     /** The first sheet's rows, each cell as the text it shows; empty trailing cells left out. */
     public static List<List<String>> rows(final Path xlsx) throws IOException {
+        return rows(xlsx, null);
+    }
+
+    /** The rows of the sheet of that name (case does not matter), or none when there is no such sheet. */
+    public static List<List<String>> rows(final Path xlsx, final @org.jspecify.annotations.Nullable String sheetName) throws IOException {
         final List<List<String>> rows = new ArrayList<>();
 
         try (InputStream in = Files.newInputStream(xlsx); Workbook workbook = WorkbookFactory.create(in)) {
-            final Sheet sheet = workbook.getSheetAt(0);
+            Sheet sheet = sheetName == null ? workbook.getSheetAt(0) : null;
+
+            for (int i = 0; sheet == null && i < workbook.getNumberOfSheets(); i++) {
+                if (workbook.getSheetName(i).strip().equalsIgnoreCase(sheetName.strip())) {
+                    sheet = workbook.getSheetAt(i);
+                }
+            }
+            if (sheet == null) {
+                return rows;
+            }
 
             for (final Row row : sheet) {
                 final List<String> cells = new ArrayList<>();

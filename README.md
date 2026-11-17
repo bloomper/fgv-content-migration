@@ -77,8 +77,11 @@ On the archive server, which has Docker but no Java: `./gradlew bootJar`, copy t
 
 Not migrated: the committees' working files in `Allmänt` (but for make-up, tours, technique, press cuttings,
 testaments, records and the spex book, wherever they are kept), `2. Osorterat／Inskickat` (the report lists it for an
-editor to look through), Gyckeljouren, the doodles and Karaoke. Pending: synopses of spex never staged, the songbooks,
-the 50th jubilee and the song register. See `rules/folders.tsv` and `coverage`.
+editor to look through), Gyckeljouren, the doodles and Karaoke. Documents of FGV's own, of no spex (rule spex mode
+`none`): synopses of spex never staged, the songbooks and the 50th jubilee go to Spexarkivet without a spex. The song
+register (`0. Allt samlat/Spexlåtregister.xlsx`, columns in `rules/register-columns.tsv`) links the wiki's record
+tracks to numbers, and adds to `spexipedia-wiki` the records the wiki has no page for and the spex books
+(Chalmersspex I–VII, medium *Spexbok*). See `rules/folders.tsv` and `coverage`.
 
 ## Tests
 

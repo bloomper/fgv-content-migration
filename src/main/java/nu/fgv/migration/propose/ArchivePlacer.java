@@ -108,6 +108,11 @@ public class ArchivePlacer {
                     spexKey = file.baseName().strip();
                     spex = matches.computeIfAbsent(spexKey, catalog::folder);
                 }
+                case "none" -> {
+                    // A document of FGV's own: grouped by its folder, of no spex
+                    spexKey = file.folder();
+                    spex = new SpexMatch(Optional.empty(), "own", 1, "of no spex: FGV's own");
+                }
                 case "title" -> {
                     spex = catalog.title(file.baseName());
                     spexKey = spex.spex().map(s -> s.year() + " " + s.title()).orElse(file.baseName());

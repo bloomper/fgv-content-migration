@@ -69,6 +69,7 @@ public class Rules {
     private final Map<String, String> wikiFields;
     private final Map<String, String> extensions;
     private final Map<String, String> targetTypes;
+    private final Map<String, Map<String, String>> registerColumns = new LinkedHashMap<>();
 
     public Rules(final MigrationProperties properties) {
         this.properties = properties;
@@ -81,6 +82,9 @@ public class Rules {
         this.wikiFields = map("wiki-fields.tsv", false);
         this.extensions = map("extensions.tsv", true);
         this.targetTypes = map("targets.tsv", false);
+        for (final String[] row : table("register-columns.tsv")) {
+            registerColumns.computeIfAbsent(row[0], k -> new LinkedHashMap<>()).put(Text.key(at(row, 1)), at(row, 2));
+        }
     }
 
     /**
@@ -129,6 +133,11 @@ public class Rules {
             }
         }
         return "*".equals(types.strip()) || Arrays.stream(types.split(",")).map(String::strip).anyMatch(mediaType(path)::equals);
+    }
+
+    /** The sheets of the song register to read, each with its columns (by header, as keys) and the fields they hold. */
+    public Map<String, Map<String, String>> registerColumns() {
+        return registerColumns;
     }
 
     /** The Spexipedia title for an archive folder's title, when they are spelled differently. */

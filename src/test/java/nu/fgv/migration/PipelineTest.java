@@ -10,7 +10,10 @@ import nu.fgv.migration.propose.MediaProposers;
 import nu.fgv.migration.propose.Proposal;
 import nu.fgv.migration.propose.SpexData;
 import nu.fgv.migration.propose.SpexarkivetProposer;
+import nu.fgv.migration.propose.SongRegister;
 import nu.fgv.migration.propose.SpexipediaProposer;
+import nu.fgv.migration.wiki.WikiClient;
+import nu.fgv.migration.wiki.WikiProposer;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +52,8 @@ class PipelineTest {
     private SpexipediaProposer spexipedia;
     private SpexarkivetProposer spexarkivet;
     private MediaProposers media;
+    private SongRegister register;
+    private WikiProposer wiki;
 
     /** The applications: Spexipedia's spex and every app's kinds; importBatch creates everything it gets. */
     private final class FakeApps extends Apps {
@@ -110,11 +115,15 @@ class PipelineTest {
     }
 
     private void sheet(final String path, final String... rows) throws Exception {
+        namedSheet(path, "Blad1", rows);
+    }
+
+    private void namedSheet(final String path, final String name, final String... rows) throws Exception {
         final Path file = archive.resolve(path);
 
         Files.createDirectories(file.getParent());
         try (XSSFWorkbook workbook = new XSSFWorkbook(); OutputStream out = Files.newOutputStream(file)) {
-            final var sheet = workbook.createSheet("Blad1");
+            final var sheet = workbook.createSheet(name);
 
             for (int r = 0; r < rows.length; r++) {
                 final String[] cells = rows[r].split("\\|", -1);
@@ -167,7 +176,16 @@ class PipelineTest {
         file(m + "Videoinspelning/Buskföreställning/akt2.mp4", "video 2");
         file(m + "Bilder/Övrigt/Rephelg 2/IMG_1.jpg", "photo");
         file("1998 Okänt/Affisch/Primär Affisch/x.jpg", "unknown spex");
+        file("3. Sångböcker/Sånghäfte_2001.pdf", "songbook");
+        file("1. Synopsis/Ansgar/Ansgar v1.pdf", "synopsis 1");
+        file("1. Synopsis/Ansgar/Ansgar v2.pdf", "synopsis 2");
+        namedSheet("0. Allt samlat/Spexlåtregister.xlsx", "Den gamla varianten sedan 2004",
+                "spexÅr|Skivnamn|Skivid|Skivindex|Spexindex|Titel|Orginalsång|Ur|Kompositör etc.|Arrangör|Textförfattare|Spex|Första strofen|Finns i spexbok",
+                "1987.0|Montgomery|clp-019|1.0|1.0|Entré||||||Montgomery||6t",
+                "1987.0|Montgomeryskivan|cep-001|1.0|2.0|Finalen||||||Montgomery||");
         inventory.run();
+        register = new SongRegister(placer, spexData, inventory, rules, properties);
+        wiki = new WikiProposer(new WikiClient(properties, json), catalog, rules, register);
     }
 
     private static List<String> keys(final Proposal proposal, final String list) {
@@ -177,6 +195,48 @@ class PipelineTest {
 
     private static Map<String, Object> record(final Proposal proposal, final String list, final int i) {
         return proposal.groups().stream().flatMap(g -> g.records().getOrDefault(list, List.of()).stream()).toList().get(i);
+    }
+
+    @Test
+    void aDocumentOfFgvsOwnHasNoSpex() {
+        final Proposal proposal = spexarkivet.propose();
+
+        assertThat(proposal.groups()).filteredOn(g -> g.key().equals("3. Sångböcker")).singleElement()
+                .satisfies(g -> assertThat(g.skip()).isNull())
+                .satisfies(g -> assertThat(g.records().get("documents")).singleElement()
+                        .satisfies(d -> assertThat(d).doesNotContainKey("spexId").containsEntry("kind", "Spexbok").containsEntry("title", "Sånghäfte_2001")));
+        // Two versions of one synopsis of a spex never staged
+        assertThat(proposal.groups()).filteredOn(g -> g.key().equals("1. Synopsis/Ansgar")).singleElement()
+                .satisfies(g -> assertThat(g.records().get("documents")).singleElement().satisfies(d -> assertThat(d).containsEntry("title", "Ansgar")))
+                .satisfies(g -> assertThat(g.records().get("documentVersions")).hasSize(2));
+    }
+
+    @Test
+    void theSongRegisterLinksTracksToNumbersAndGivesTheSpexBooks() throws Exception {
+        Files.createDirectories(work.resolve("wiki"));
+        Files.writeString(work.resolve("wiki/pages.json"), json.writeValueAsString(List.of(Map.of("ns", 0, "title", "Montgomery - CLP 019",
+                "categories", List.of(), "text", """
+                        {{Infobox skiva
+                        |skivnamn=Montgomery - CLP 019
+                        }}
+                        == Spårlista ==
+                        {|
+                        |1||Entré
+                        |-
+                        |2||Finalen
+                        |}"""))));
+
+        final Proposal proposal = wiki.propose();
+        final Map<String, Object> record = proposal.groups().stream().flatMap(g -> g.records().getOrDefault("recordings", List.of()).stream())
+                .filter(r -> "wiki:Montgomery - CLP 019".equals(r.get("sourceKey"))).findFirst().orElseThrow();
+
+        assertThat(record.get("tracks")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST).first()
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("numberId", "ref:spexipedia:archive:1987 Montgomery/Musik/1");
+        assertThat(keys(proposal, "recordings")).contains("register:cep1", "register:spexbok:6");
+        assertThat(proposal.groups()).filteredOn(g -> g.key().equals("Spexbok VI")).singleElement()
+                .satisfies(g -> assertThat(g.records().get("recordings").getFirst()).containsEntry("medium", "Spexbok")
+                        .containsEntry("title", "Chalmersspex VI"));
     }
 
     @Test
@@ -206,7 +266,7 @@ class PipelineTest {
 
         final Proposal archive = spexarkivet.propose();
 
-        assertThat(keys(archive, "documents")).containsExactly("archive:1987 Montgomery/Manus");
+        assertThat(keys(archive, "documents")).contains("archive:1987 Montgomery/Manus");
         assertThat(record(archive, "arrangements", 0)).containsEntry("numberId", "ref:spexipedia:archive:1987 Montgomery/Musik/1");
 
         final Proposal spexflix = media.spexflix();

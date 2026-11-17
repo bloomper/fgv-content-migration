@@ -46,11 +46,15 @@ public class SpexarkivetProposer {
 
             if (placed.placement().is("archive.document")) {
                 final String kind = placed.kind();
-                final String document = "archive:" + placed.groupKey() + "/" + kind;
+                final boolean own = "own".equals(placed.spex().how());
+                // FGV's own: a document per folder below the top one ("1. Synopsis/Ansgar"), else per file ("3. Sångböcker/Sånghäfte_2001.pdf")
+                final boolean perFile = own && !placed.file().folder().contains("/");
+                final String document = perFile ? "archive:" + path : "archive:" + placed.groupKey() + "/" + kind;
+                final String ownTitle = perFile ? placed.file().baseName() : nu.fgv.migration.Rules.parentName(path);
 
                 if (documents.add(document)) {
                     proposal.add(group, "documents", of("sourceKey", document, "spexId", spexId, "kind", kind,
-                            "title", placed.spex().spex().map(SpexCatalog.Spex::title).map(t -> kind + " – " + t).orElse(null)));
+                            "title", own ? ownTitle : placed.spex().spex().map(SpexCatalog.Spex::title).map(t -> kind + " – " + t).orElse(null)));
                 }
                 proposal.add(group, "documentVersions", of("sourceKey", "archive:" + path, "parentSourceKey", document,
                         "label", placed.file().baseName(), "recommended", placed.file().primary() ? Boolean.TRUE : null,

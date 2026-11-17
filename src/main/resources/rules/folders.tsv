@@ -9,7 +9,7 @@
 # {kind} / {folder} (the file's folder) taken from the path; "{folder}|Övrigt" falls back to Övrigt when no kind has
 # that name. A rule whose kind is taken from the path and matches no kind, without a fallback, does not apply.
 # spex: revival for a revival's material; name when the file is named "<year> <title>"; title when the file
-# names only the title. A spex folder inside a spex folder of the same name counts as the outer one.
+# names only the title; none for a document of FGV's own, of no spex (Spexarkivet only). A spex folder inside a spex folder of the same name counts as the outer one.
 
 # Never: system files, partial downloads, installers
 **/Thumbs.db	skip
@@ -50,10 +50,10 @@
 <spex>/Allmänt/**/*spexbok*	archive.document	Spexbok
 2. Osorterat*/**	skip			unsorted: an editor looks through it (report lists it)
 **/0. Väntar på granskning/**	skip			waiting for review
-0. Allt samlat/Spexlåtregister.xlsx	pending			the song register: the record and track, and the spex book, of each number (Skivor, Spexbok)
+0. Allt samlat/Spexlåtregister.xlsx	spexipedia.register			the song register: the record and track, and the spex book, of each number (Skivor, Spexbok)
 0. Allt samlat/**	skip			copies of what the spex folders hold
-3. Sångböcker/**	pending			songbooks of FGV, not of one spex: Spexarkivet files every document under a spex
-50års Jubileum/**	pending			the 50th jubilee, not of one spex: Spexarkivet files every document under a spex
+3. Sångböcker/**	archive.document	Spexbok	none	songbooks of FGV, not of one spex
+50års Jubileum/**	archive.document	Övrigt	none	the 50th jubilee, not of one spex
 Att göra.pdf	skip
 
 # Spexipedia: the spex page
@@ -85,7 +85,7 @@ Att göra.pdf	skip
 <spex>/Manus/Synopsis/**	archive.document+spexipedia.synopsis	Synopsis
 1. Synopsis/1. Uppsatta spex/*	archive.document+spexipedia.synopsis	Synopsis	title
 1. Synopsis/*	archive.document+spexipedia.synopsis	Synopsis	name
-1. Synopsis/**	pending			synopses of spex never staged: Spexarkivet files every document under a spex
+1. Synopsis/**	archive.document	Synopsis	none	synopses of spex never staged: FGV's own documents
 <spex>/Manus/Primär Manus/*	archive.document	Manus
 <spex>/Manus/Övrigt/*.pdf	archive.document	Manus
 <spex>/Manus/**	skip

@@ -1,0 +1,19 @@
+# The song register (0. Allt samlat/Spexlåtregister.xlsx): which sheets are read, and what their columns hold.
+# Fields: year, spex (its title), position (in the spex' music), title, recordTitle, catalogue (the record's
+# catalogue number), track (its place on the record), spexbok (the spex book it is in; a trailing t: the text only).
+# A sheet not listed is not read. The sheet "Annat" (compilations) has its headers one column off, hence its names.
+#
+# sheet	column header	field
+Den gamla varianten sedan 2004	spexÅr	year
+Den gamla varianten sedan 2004	Skivnamn	recordTitle
+Den gamla varianten sedan 2004	Skivid	catalogue
+Den gamla varianten sedan 2004	Skivindex	track
+Den gamla varianten sedan 2004	Spexindex	position
+Den gamla varianten sedan 2004	Titel	title
+Den gamla varianten sedan 2004	Spex	spex
+Den gamla varianten sedan 2004	Finns i spexbok	spexbok
+Annat	spexÅr	recordTitle
+Annat	Skivnamn	catalogue
+Annat	Skivid	track
+Annat	Spexindex	title
+Annat	Textförfattare	spex

@@ -6,6 +6,11 @@ import nu.fgv.migration.apps.SpexCatalog;
 import nu.fgv.migration.apps.SpexCatalog.SpexMatch;
 import nu.fgv.migration.propose.Proposal;
 import nu.fgv.migration.propose.Proposal.Group;
+import nu.fgv.migration.propose.SongRegister;
+import nu.fgv.migration.propose.SongRegister.Entry;
+import nu.fgv.migration.propose.SpexData;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import nu.fgv.migration.wiki.WikiClient.Page;
 import nu.fgv.migration.wiki.WikiClient.WikiFile;
 import nu.fgv.migration.wiki.Wikitext.Template;
@@ -21,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -53,11 +59,23 @@ public class WikiProposer {
     private final WikiClient wiki;
     private final SpexCatalog catalog;
     private final Rules rules;
+    private final @Nullable SongRegister register;
+    private final Set<String> registerRecords = new LinkedHashSet<>();
 
     public WikiProposer(final WikiClient wiki, final SpexCatalog catalog, final Rules rules) {
+        this(wiki, catalog, rules, null);
+    }
+
+    /**
+     * @param register the song register: which number each record track is, and the records and spex books the wiki
+     *                 has no page for
+     */
+    @Autowired
+    public WikiProposer(final WikiClient wiki, final SpexCatalog catalog, final Rules rules, final @Nullable SongRegister register) {
         this.wiki = wiki;
         this.catalog = catalog;
         this.rules = rules;
+        this.register = register;
     }
 
     public Proposal propose() throws IOException {
@@ -114,6 +132,10 @@ public class WikiProposer {
             }
         }
         redirects(proposal, pages, targets);
+        if (register != null) {
+            registerRecords(proposal);
+            spexBooks(proposal);
+        }
         return proposal.build();
     }
 
@@ -211,6 +233,9 @@ public class WikiProposer {
 
         final List<Map<String, Object>> tracks = tracks(page.text());
 
+        if (register != null) {
+            linkTracks((String) record.get("catalogueNumber"), tracks);
+        }
         put(record, "tracks", tracks);
         proposal.add(group, "recordings", record);
         targets.put(page.title(), "wiki:" + page.title());
@@ -260,6 +285,124 @@ public class WikiProposer {
                     "target", target.startsWith("path:") ? target.substring(5) : null,
                     "targetSourceKey", target.startsWith("wiki:") ? target : null));
         }
+    }
+
+    /**
+     * Links the record's tracks to numbers through the song register's rows for the record: the row of the same
+     * place on the record or the most similar title, then its number in the spex' music spreadsheet.
+     */
+    private void linkTracks(final String catalogue, final List<Map<String, Object>> tracks) {
+        final List<Entry> rows = Objects.requireNonNull(register).onRecord(catalogue);
+
+        if (rows.isEmpty()) {
+            return;
+        }
+        registerRecords.add(SongRegister.catalogueKey(catalogue));
+        for (int i = 0; i < tracks.size(); i++) {
+            final Map<String, Object> track = tracks.get(i);
+            final String title = String.valueOf(track.get("title"));
+            Entry best = null;
+            double bestScore = 0;
+
+            for (final Entry row : rows) {
+                final double score = Text.similarity(row.title(), title) + (row.track() != null && row.track() == i + 1 ? 0.3 : 0);
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = row;
+                }
+            }
+            if (best != null && bestScore >= 0.6) {
+                linkNumber(track, best);
+            }
+        }
+    }
+
+    /** The register's records the wiki has no page for, with their tracks. */
+    private void registerRecords(final Proposal.Builder proposal) {
+        for (final Map.Entry<String, List<Entry>> record : Objects.requireNonNull(register).records().entrySet()) {
+            if (registerRecords.contains(SongRegister.catalogueKey(record.getKey()))) {
+                continue;
+            }
+
+            final List<Entry> rows = record.getValue().stream()
+                    .sorted(java.util.Comparator.comparing((Entry e) -> e.track() == null ? Integer.MAX_VALUE : e.track())).toList();
+            final String catalogue = record.getKey().toUpperCase(Locale.ROOT).replaceFirst("^([A-ZÅÄÖ]+)[-\\s]*", "$1 ");
+            final String title = rows.stream().map(Entry::recordTitle).filter(t -> !t.isBlank()).findFirst().orElse(catalogue);
+            final Group group = proposal.group("Låtregistret: " + catalogue, match("exact", 1, "a record of the song register the wiki has no page for"));
+            final Map<String, Object> recording = of("sourceKey", "register:" + SongRegister.catalogueKey(record.getKey()),
+                    "catalogueNumber", catalogue, "title", title);
+            final Set<String> folders = new LinkedHashSet<>();
+            final List<Map<String, Object>> tracks = new ArrayList<>();
+
+            for (final Entry row : rows) {
+                final Map<String, Object> track = of("title", row.title());
+
+                linkNumber(track, row).ifPresent(folders::add);
+                tracks.add(track);
+            }
+            if (folders.size() == 1) {
+                catalog.folder(folders.iterator().next()).spex().ifPresent(s -> recording.put("spexId", s.id().toString()));
+            }
+            recording.put("_source", "song register, " + rows.getFirst().sheet());
+            put(recording, "tracks", tracks);
+            proposal.add(group, "recordings", recording);
+        }
+    }
+
+    /**
+     * The spex books (Chalmersspex I, II …) as recordings of the medium Spexbok, their numbers as the tracks, in the
+     * order of the spex; a number with only its words in the book is noted.
+     */
+    private void spexBooks(final Proposal.Builder proposal) {
+        final Map<Integer, List<Entry>> books = new java.util.TreeMap<>();
+
+        Objects.requireNonNull(register).entries().stream().filter(e -> e.book() != null)
+                .forEach(e -> books.computeIfAbsent(e.book(), b -> new ArrayList<>()).add(e));
+        for (final Map.Entry<Integer, List<Entry>> book : books.entrySet()) {
+            final String roman = roman(book.getKey());
+            final Group group = proposal.group("Spexbok " + roman, match("exact", 1, "a spex book of the song register"));
+            final List<Map<String, Object>> tracks = new ArrayList<>();
+
+            book.getValue().stream()
+                    .sorted(java.util.Comparator.comparing((Entry e) -> e.year() == null ? 0 : e.year())
+                            .thenComparing(e -> e.position() == null ? 0 : e.position()))
+                    .forEach(row -> {
+                        final Map<String, Object> track = of("title", row.title());
+
+                        linkNumber(track, row);
+                        if (row.textOnly()) {
+                            track.put("_textOnly", true);
+                        }
+                        tracks.add(track);
+                    });
+            proposal.add(group, "recordings", of("sourceKey", "register:spexbok:" + book.getKey(), "catalogueNumber", "Spexbok " + roman,
+                    "title", "Chalmersspex " + roman, "medium", "Spexbok", "tracks", tracks));
+        }
+    }
+
+    /** Puts the number the row names on the track, as a reference to Spexipedia's proposal; the spex folder if found. */
+    private Optional<String> linkNumber(final Map<String, Object> track, final Entry row) {
+        return Objects.requireNonNull(register).link(row).map(linked -> {
+            track.put("numberId", SpexData.numberRef(linked.spexFolder(), linked.number()));
+            track.put("_number", linked.spexFolder() + " · " + linked.number().title() + " (" + row.source() + ", " + linked.match().how() + ")");
+            return linked.spexFolder();
+        });
+    }
+
+    static String roman(final int n) {
+        final int[] values = {10, 9, 5, 4, 1};
+        final String[] letters = {"X", "IX", "V", "IV", "I"};
+        final StringBuilder out = new StringBuilder();
+        int left = n;
+
+        for (int i = 0; i < values.length; i++) {
+            while (left >= values[i]) {
+                out.append(letters[i]);
+                left -= values[i];
+            }
+        }
+        return out.toString();
     }
 
     /** The tracks of the Spårlista table: rows {@code Sid 1} start a side, then a number and a title per row. */

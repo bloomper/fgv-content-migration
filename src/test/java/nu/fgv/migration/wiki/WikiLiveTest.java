@@ -4,7 +4,12 @@ import nu.fgv.migration.MigrationProperties;
 import nu.fgv.migration.Rules;
 import nu.fgv.migration.apps.Applier;
 import nu.fgv.migration.apps.Apps;
+import nu.fgv.migration.apps.Kinds;
 import nu.fgv.migration.apps.SpexCatalog;
+import nu.fgv.migration.archive.Inventory;
+import nu.fgv.migration.propose.ArchivePlacer;
+import nu.fgv.migration.propose.SongRegister;
+import nu.fgv.migration.propose.SpexData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import tools.jackson.databind.JsonNode;
@@ -40,7 +45,22 @@ class WikiLiveTest {
             }
         };
         final Rules rules = new Rules(properties);
-        final WikiProposer proposer = new WikiProposer(new WikiClient(properties, json), new SpexCatalog(apps, rules, properties), rules);
+        final SpexCatalog catalog = new SpexCatalog(apps, rules, properties);
+        SongRegister register = null;
+
+        // With ARCHIVE_SAMPLE, a folder of the archive's music spreadsheets and its song register, the register too
+        if (System.getenv("ARCHIVE_SAMPLE") != null) {
+            final MigrationProperties sample = new MigrationProperties(Path.of(System.getenv("ARCHIVE_SAMPLE")), work, "", "", "", Map.of(),
+                    "https://spexipedia.fgv.nu/api.php", 0.82, 200);
+            final Inventory inventory = new Inventory(sample);
+            final Rules sampleRules = new Rules(sample);
+            final ArchivePlacer placer = new ArchivePlacer(inventory, sampleRules, new Kinds(apps), catalog);
+
+            inventory.run();
+            register = new SongRegister(placer, new SpexData(placer, sampleRules, sample), inventory, sampleRules, sample);
+        }
+
+        final WikiProposer proposer = new WikiProposer(new WikiClient(properties, json), catalog, rules, register);
 
         new Applier(properties, apps, json).save(proposer.propose());
     }
