@@ -61,7 +61,7 @@ class CoverageTest {
     void saysWhyAFileIsNotMapped() {
         assertThat(coverage.outcome("1987 Montgomery/Allmänt/Budget.xlsx"))
                 .satisfies(o -> assertThat(o.status()).isEqualTo(Status.LEFT_OUT))
-                .satisfies(o -> assertThat(o.where()).isEqualTo("the committees' working files"));
+                .satisfies(o -> assertThat(o.where()).startsWith("the committees' working files"));
         assertThat(coverage.outcome("3. Sångböcker/Sånghäfte_2001.pdf").targets()).containsExactly(Map.entry("archive.document", "Spexbok (new)"));
         assertThat(coverage.outcome("1987 Montgomery/Allmänt/Direction/Turnéer/LOMBARDI.TTF"))
                 .satisfies(o -> assertThat(o.status()).isEqualTo(Status.NOT_TAKEN))
@@ -88,7 +88,7 @@ class CoverageTest {
 
         assertThat(Files.readString(work.resolve("coverage.md")))
                 .contains("| archive.document | 2 | 1 |")
-                .contains("| the committees' working files | 1 |")
+                .contains("| the committees' working files: budgets, invoices, contacts, sponsor letters, work in progress | 1 |")
                 .contains("as last saved in work/kinds");
         assertThat(Files.readAllLines(work.resolve("coverage.tsv"))).hasSize(4);
     }

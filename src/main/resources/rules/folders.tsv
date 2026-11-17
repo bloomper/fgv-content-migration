@@ -58,9 +58,28 @@ Att göra.pdf	skip
 
 # Spexipedia: the spex page
 <spex>/Allmänt/Information - *.xlsx	spexipedia.information
-<spex>/Allmänt/**	skip			the committees' working files
+<spex>/Allmänt/**/Danser*/**	spexflix.video	Bakom kulisserna		the dances, and how to dance them
+<spex>/Allmänt/Dansinstruktioner/**	spexflix.video	Bakom kulisserna
+<spex>/Allmänt/Bandet*/Arrangemang/**	archive.arrangement	Bandet
+<spex>/Allmänt/Bandet*/**	spexify.album+spexflix.video+archive.document:document,spreadsheet,text	Övrigt		the band's recordings, restarts and curtain calls
+<spex>/Allmänt/Trycksaker/**	archive.document	Trycksak
+<spex>/Allmänt/PR/Affisch/**	archive.document	Trycksak
+<spex>/Allmänt/PR/Biljetter/**	archive.document	Trycksak
+<spex>/Allmänt/PR/Banderoll/**	archive.document	Trycksak
+<spex>/Allmänt/PR/Bordsryttare/**	archive.document	Trycksak
+<spex>/Allmänt/PR/Logga/**	archive.document	Trycksak
+<spex>/Allmänt/Logga/**	archive.document	Trycksak
+<spex>/Allmänt/PR-Gruppen/Publicerat Material/**	spexgram.album+archive.document:document,spreadsheet,text,print	PR		published PR: photos and videos to Spexgram, print files to Spexarkivet
+<spex>/Allmänt/Handlingsutdrag/**	archive.document	Synopsis
+<spex>/Allmänt/Kalendarium*/**	archive.document	Kalendarium
+<spex>/Allmänt/Kalendarium*	archive.document	Kalendarium
+<spex>/Allmänt/Karaktärsbeskrivningar*	archive.document	Rollista
+<spex>/Allmänt/**	skip			the committees' working files: budgets, invoices, contacts, sponsor letters, work in progress
 <spex>/Karaktärer/Karaktärsbeskrivningar/Primär */*.xlsx	spexipedia.characters
-<spex>/Karaktärer/Karaktärsbeskrivningar/**	skip
+<spex>/Karaktärer/Karaktärsbeskrivningar/Primär */*.xlsx~	skip			Excel's lock files
+<spex>/Karaktärer/Karaktärsbeskrivningar/**	archive.document:document,text	Rollista		the cast lists of the old programmes, and drafts of the descriptions
+<spex>/Karaktärer/*.docx	archive.document	Rollista
+<spex>/Karaktärer/*.pdf	archive.document	Rollista
 <spex>/Karaktärer/{kind}/Primär */*	spexipedia.characterImage	{kind}
 <spex>/Karaktärer/Övrigt/Karaktärsskisser/*	spexipedia.characterImage	Skiss
 <spex>/Karaktärer/{kind}/**	spexipedia.characterImage	{kind}
