@@ -25,6 +25,8 @@ migration:
   match-threshold: 0.82
   # Records per call of importBatch (the APIs take at most 500)
   batch-size: 200
+  # Whether an application creates a kind that a record names and it does not have (e.g. the album kind Turné)
+  create-missing-kinds: ${CREATE_MISSING_KINDS:true}
 
 logging:
   level:

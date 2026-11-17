@@ -12,6 +12,7 @@ Archive this repo when the migration is done.
 
 ```
 inventory                     walk the archive, hash every file           → work/inventory.tsv
+coverage                      dry run of the folder rules: where every file goes, or why not → work/coverage.md, .tsv
 propose <proposal>… | all     what each source would import               → work/proposals/<proposal>.json
 (by hand)                     read and correct the proposals
 try <proposal>                a dry run through the import API            → work/results/<proposal>-dry-run.json
@@ -46,6 +47,7 @@ Everything arrives unpublished, for editors to check and publish.
 | File                 | What                                                                              |
 |----------------------|-----------------------------------------------------------------------------------|
 | `folders.tsv`        | Where each archive path goes (first match wins), the kind, and what is skipped     |
+| `targets.tsv`        | The types of file each target takes (a rule may narrow it: `archive.document:document`) |
 | `spex-titles.tsv`    | Archive or wiki titles that Spexipedia spells differently                          |
 | `information.tsv`    | Fields of `Information - <spex>.xlsx` → spex page fields or facts                  |
 | `number-columns.tsv` | Columns of `Musik - <spex>.xlsx` → number fields and credit kinds                  |
@@ -53,7 +55,13 @@ Everything arrives unpublished, for editors to check and publish.
 | `extensions.tsv`     | File types by extension                                                            |
 
 Kinds are never named in code: a rule names a kind, or takes it from a folder name, and the proposal matches it
-against the application's kinds and their aliases, read from its API.
+against the application's kinds and their aliases, read from its API (and kept in `work/kinds/`, which `coverage`
+uses when an application cannot be reached). A kind an application does not have is created by the import
+(`CREATE_MISSING_KINDS`, on by default); `coverage` marks those `(new)`.
+
+`coverage` sorts every file into: mapped (to which targets and kinds), pending (worth keeping, but no application
+takes it yet: target `pending`), left out by a rule (`skip`, with the rule's note), left out because the target does
+not take that type of file, and no rule. It needs only the inventory.
 
 ## Running
 
@@ -67,8 +75,10 @@ On the archive server, which has Docker but no Java: `./gradlew bootJar`, copy t
 `build/libs/`) there, fill in `bin/migrate.env` from `bin/migrate.env.example`, and run `bin/migrate.sh inventory`,
 `bin/migrate.sh propose all`, … The first inventory hashes 283 GB; later ones reuse the hashes of unchanged files.
 
-Not migrated: the committees' working files, `2. Osorterat／Inskickat` (the report lists it for an editor to look
-through), Gyckeljouren, the doodles and Karaoke. See `rules/folders.tsv`.
+Not migrated: the committees' working files in `Allmänt` (but for make-up, tours, technique, press cuttings,
+testaments, records and the spex book, wherever they are kept), `2. Osorterat／Inskickat` (the report lists it for an
+editor to look through), Gyckeljouren, the doodles and Karaoke. Pending: synopses of spex never staged, the songbooks,
+the 50th jubilee and the song register. See `rules/folders.tsv` and `coverage`.
 
 ## Tests
 

@@ -42,8 +42,20 @@ public class Applier {
     private final MigrationProperties properties;
     private final Apps apps;
     private final JsonMapper jsonMapper;
+    private final boolean createMissingKinds;
 
     public Applier(final MigrationProperties properties, final Apps apps, final JsonMapper jsonMapper) {
+        this(properties, apps, jsonMapper, true);
+    }
+
+    /**
+     * @param createMissingKinds whether an application creates a kind a record names that it does not have yet (the
+     *                           folder rules and spreadsheets name kinds the applications may not have, such as Turné)
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    public Applier(final MigrationProperties properties, final Apps apps, final JsonMapper jsonMapper,
+                   @org.springframework.beans.factory.annotation.Value("${migration.create-missing-kinds:true}") final boolean createMissingKinds) {
+        this.createMissingKinds = createMissingKinds;
         this.properties = properties;
         this.apps = apps;
         this.jsonMapper = jsonMapper;
@@ -106,7 +118,10 @@ public class Applier {
 
             final Map<String, Object> variables = new LinkedHashMap<>();
 
-            variables.put("input", input);
+            final Map<String, Object> batch = new LinkedHashMap<>(input);
+
+            batch.put("createMissingKinds", createMissingKinds);
+            variables.put("input", batch);
             variables.put("dryRun", dryRun);
 
             final JsonNode result = apps.graphql(proposal.app(), BATCH, variables).path("importBatch");

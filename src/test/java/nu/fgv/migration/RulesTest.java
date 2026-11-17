@@ -40,10 +40,16 @@ class RulesTest {
         assertThat(target("1. Synopsis/1987 Montgomery.pdf")).isEqualTo("archive.document+spexipedia.synopsis");
         assertThat(target("2. Osorterat／Inskickat/x.jpg")).isEqualTo("skip");
         assertThat(target("1987 Montgomery/Videoinspelning/Buskföreställning/akt1.mp4")).isEqualTo("spexflix.video");
-        assertThat(target("3. Sångböcker/Sångbok.pdf")).isEqualTo("(none)");
+        assertThat(target("3. Sångböcker/Sångbok.pdf")).isEqualTo("pending");
+        assertThat(target("4. Nytt/x.pdf")).isEqualTo("(none)");
         assertThat(target("2025 Ask Och Embla/Rebus/Primär Lösning/Lösning 1.jpg")).isEqualTo("spexipedia.rebusSolution");
         assertThat(target("2018 Geronimo/2018 Geronimo/Musik/Midi/x.mid")).isEqualTo("archive.arrangement");
-        assertThat(target("1. Synopsis/Ansgar/Ansgar.pdf")).isEqualTo("skip");
+        assertThat(target("1. Synopsis/Ansgar/Ansgar.pdf")).isEqualTo("pending");
+        assertThat(target("2013 Bellman/Allmänt/Direction 2013/Turnéer från 2012/Kalmar/Kalmar Teater.doc"))
+                .isEqualTo("spexgram.album+archive.document:document,spreadsheet,text,print");
+        assertThat(target("2013 Bellman/Allmänt/Övrigt/Directionen 17-18/Casseur 1718/Casseurstestamente 2015.pdf")).isEqualTo("archive.document");
+        assertThat(target("2006 Casanova/Bilder/Övrigt/Sminkningar/a.jpg")).startsWith("spexgram.album+");
+        assertThat(target("2025 Ask Och Embla/Teknik/Ljus/Capture/RunAn zip.app/Contents/Info.plist")).isEqualTo("skip");
     }
 
     @Test

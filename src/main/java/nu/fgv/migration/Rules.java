@@ -47,7 +47,17 @@ public class Rules {
 
         /** Whether the rule sends the file to the target; a rule may name several, joined by {@code +}. */
         public boolean is(final String target) {
-            return java.util.Arrays.asList(rule.target().split("\\+")).contains(target);
+            return targets().contains(target);
+        }
+
+        /** The targets the rule names, without the types a target may be narrowed to ({@code archive.document:document}). */
+        public List<String> targets() {
+            return Arrays.stream(rule.target().split("\\+")).map(t -> t.split(":", 2)[0].strip()).toList();
+        }
+
+        /** Whether the rule leaves the file out: {@code skip}, or {@code pending} for what has no application yet. */
+        public boolean leftOut() {
+            return is("skip") || is("pending");
         }
     }
 
@@ -58,6 +68,7 @@ public class Rules {
     private final Map<String, String> numberColumns;
     private final Map<String, String> wikiFields;
     private final Map<String, String> extensions;
+    private final Map<String, String> targetTypes;
 
     public Rules(final MigrationProperties properties) {
         this.properties = properties;
@@ -69,6 +80,7 @@ public class Rules {
         this.numberColumns = map("number-columns.tsv", false);
         this.wikiFields = map("wiki-fields.tsv", false);
         this.extensions = map("extensions.tsv", true);
+        this.targetTypes = map("targets.tsv", false);
     }
 
     /**
@@ -95,11 +107,28 @@ public class Rules {
             final String[] parts = kind.split("\\|", 2);
             final String captured = "{folder}".equals(parts[0]) ? folder : match.get().group("kind").orElse(folder);
 
-            if (parts.length > 1 || rule.pattern().listsKinds() || knownKind.test(rule.target().split("\\+")[0], captured)) {
+            if (parts.length > 1 || rule.pattern().listsKinds() || knownKind.test(rule.target().split("\\+")[0].split(":", 2)[0], captured)) {
                 return Optional.of(new Placement(rule, captured, true, parts.length > 1 ? parts[1] : "", folder));
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Whether the placed file is of a type the target takes: the types the rule narrows the target to, else the
+     * target's in {@code targets.tsv}; {@code *} or a target not listed takes any.
+     */
+    public boolean takes(final Placement placement, final String target, final String path) {
+        String types = targetTypes.getOrDefault(target, "*");
+
+        for (final String named : placement.rule().target().split("\\+")) {
+            final String[] parts = named.split(":", 2);
+
+            if (parts.length == 2 && parts[0].strip().equals(target)) {
+                types = parts[1];
+            }
+        }
+        return "*".equals(types.strip()) || Arrays.stream(types.split(",")).map(String::strip).anyMatch(mediaType(path)::equals);
     }
 
     /** The Spexipedia title for an archive folder's title, when they are spelled differently. */
@@ -122,7 +151,7 @@ public class Rules {
         return Optional.ofNullable(wikiFields.get(infobox + "." + field.strip().toLowerCase(java.util.Locale.ROOT)));
     }
 
-    /** image, audio, video, document, spreadsheet or text, by the file's extension. */
+    /** image, photo, audio, video, document, spreadsheet, text, print or font, by the file's extension; empty if unknown. */
     public String mediaType(final String path) {
         final int dot = path.lastIndexOf('.');
 

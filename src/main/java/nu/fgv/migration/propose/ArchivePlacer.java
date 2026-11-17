@@ -20,7 +20,8 @@ import java.util.UUID;
 
 /**
  * Places the archive's files for one application by the folder rules: each file with the rule that matched it and
- * the spex it belongs to. Copies (the same SHA-256) are placed once, the copy in a {@code Primär} folder first.
+ * the spex it belongs to, when the target takes its type of file (targets.tsv). Copies (the same SHA-256) are placed
+ * once, the copy in a {@code Primär} folder first.
  */
 @Component
 public class ArchivePlacer {
@@ -80,11 +81,18 @@ public class ArchivePlacer {
             final Optional<Placement> placement = rules.place(file.path(),
                     (target, kind) -> !target.startsWith(app + ".") || kinds.known(target, kind));
 
-            if (placement.isEmpty() || targets.stream().noneMatch(placement.get()::is)) {
+            if (placement.isEmpty()) {
                 continue;
             }
 
-            final String target = targets.stream().filter(placement.get()::is).findFirst().orElseThrow();
+            final Optional<String> taken = targets.stream()
+                    .filter(t -> placement.get().is(t) && rules.takes(placement.get(), t, file.path())).sorted().findFirst();
+
+            if (taken.isEmpty()) {
+                continue;
+            }
+
+            final String target = taken.get();
 
             if (!seen.add(target + "\t" + file.sha256())) {
                 continue;

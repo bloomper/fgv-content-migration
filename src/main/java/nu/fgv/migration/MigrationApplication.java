@@ -29,6 +29,8 @@ public class MigrationApplication {
               try <proposal>                send a proposal as a dry run (work/results/<proposal>-dry-run.json)
               apply <proposal>              send a proposal (work/results/<proposal>.json, work/ids/<app>.json)
               forget <app> <source prefix>  remove what an import made and nobody has published or changed
+              coverage                      a dry run of the folder rules: where every archive file would go, or why
+                                            not (work/coverage.md, work/coverage.tsv)
               report                        what the proposals hold and the archive files no rule places
             Apply spexipedia and spexipedia-wiki first: the others refer to its numbers.""";
 
@@ -38,7 +40,8 @@ public class MigrationApplication {
 
     @Bean
     CommandLineRunner run(final Inventory inventory, final SpexipediaProposer spexipedia, final WikiProposer wiki,
-                          final SpexarkivetProposer archive, final MediaProposers media, final Applier applier, final Report report) {
+                          final SpexarkivetProposer archive, final MediaProposers media, final Applier applier, final Report report,
+                          final Coverage coverage) {
         return args -> {
             final String command = args.length == 0 ? "" : args[0];
 
@@ -73,6 +76,7 @@ public class MigrationApplication {
                     }
                     System.out.println("Removed " + applier.forget(args[1], args[2]));
                 }
+                case "coverage" -> coverage.run();
                 case "report" -> report.run();
                 default -> System.err.println(USAGE);
             }

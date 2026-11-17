@@ -1,0 +1,21 @@
+# The types of file each target takes (the types of extensions.tsv), comma-separated, or * for any; a target not listed
+# takes any. A rule in folders.tsv may narrow a target for its files: archive.document:document,text.
+#
+# target	types
+spexipedia.information	spreadsheet
+spexipedia.characters	spreadsheet
+spexipedia.scenes	spreadsheet
+spexipedia.numbers	spreadsheet
+spexipedia.synopsis	document,text
+spexipedia.poster	image
+spexipedia.rebus	image
+spexipedia.rebusSolution	image
+spexipedia.vest	image
+spexipedia.scenography	image
+spexipedia.characterImage	image
+spexify.album	audio
+spexify.cover	image
+spexflix.video	video
+spexgram.album	image,photo,video
+archive.document	document,spreadsheet,text,image,photo,print,cad
+archive.arrangement	*

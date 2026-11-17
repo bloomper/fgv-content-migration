@@ -69,9 +69,16 @@ class PipelineTest {
 
                 final List<Map<String, Object>> items = new ArrayList<>();
 
-                ((Map<String, List<Map<String, Object>>>) variables.get("input")).forEach((list, records) -> records.forEach(record ->
+                ((Map<String, Object>) variables.get("input")).forEach((list, value) -> {
+                    if (value instanceof List<?> records) {
+                        records.forEach(r -> {
+                            final Map<String, Object> record = (Map<String, Object>) r;
+
                         items.add(Map.of("kind", list, "sourceKey", record.get("sourceKey"), "id", "id-" + items.size(), "outcome", "CREATED",
-                                "warnings", List.of()))));
+                                "warnings", List.of()));
+                        });
+                    }
+                });
                 return json.valueToTree(Map.of("importBatch", Map.of("items", items)));
             }
 
