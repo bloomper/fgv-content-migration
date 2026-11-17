@@ -1,0 +1,76 @@
+# fgv-content-migration
+
+The one-time migration of FGV's file archive and the old MediaWiki (`spexipedia.fgv.nu`) into Spexipedia,
+Spexarkivet, Spexify, Spexflix and Spexgram. Design: `fgv-spexipedia-spec/docs/content-import.md`, section 6.
+Everything goes through each application's **import API** as the service account `fgv-content-migration`
+(`IMPORT` on the five clients, `SYNC` on Spexipedia), so no tool here knows an application's tables. Spexregister
+and Nyuppsättning migrate on their own; the Subsonic library stays in `fgv-spexify-migration`.
+
+Archive this repo when the migration is done.
+
+## Steps
+
+```
+inventory                     walk the archive, hash every file           → work/inventory.tsv
+propose <proposal>… | all     what each source would import               → work/proposals/<proposal>.json
+(by hand)                     read and correct the proposals
+try <proposal>                a dry run through the import API            → work/results/<proposal>-dry-run.json
+apply <proposal>              import for real                              → work/results/<proposal>.json, work/ids/<app>.json
+forget <app> <source prefix>  remove what an import made that nobody published or changed, to start again
+report                        what the proposals hold; archive files no rule places → work/report.md, work/unassigned.tsv
+```
+
+Proposals: `spexipedia` (spex pages, characters, scenes, numbers from the archive), `spexipedia-wiki` (articles,
+categories, recordings, facts and redirects from the old wiki), `archive` (documents and arrangements), `spexify`
+(albums and tracks), `spexflix` (videos and collections), `spexgram` (albums and photos).
+
+Order: Spexipedia's base data comes from Spexregister first (Spexipedia's own sync). Then apply `spexipedia` and
+`spexipedia-wiki`; the other proposals refer to Spexipedia's numbers as `ref:spexipedia:<source key>`, and their
+records that refer to a number not yet applied wait (`WAITING`) until it is. Every step can be run again: source keys
+make the applications update what they made, and leave alone what an editor has changed (`KEPT`).
+
+## Reading a proposal
+
+Records are grouped, mostly by spex folder; a group is never split over two batches. Each group has `match`: how
+its spex was found (`exact`, `fuzzy` with a score, `none`) and why. A group matched to nothing has `"skip": true`:
+fill in `spexId` (or add a line to `rules/spex-titles.tsv` and propose again) and remove the skip. Set `"_skip": true`
+on a record to leave it out. Keys starting with `_` are notes and are never sent. `unplaced` lists the files the
+proposal could not use, and why.
+
+Everything arrives unpublished, for editors to check and publish.
+
+## Rules are data
+
+`src/main/resources/rules/*.tsv`; a file of the same name in `work/rules/` replaces the built-in one without a build.
+
+| File                 | What                                                                              |
+|----------------------|-----------------------------------------------------------------------------------|
+| `folders.tsv`        | Where each archive path goes (first match wins), the kind, and what is skipped     |
+| `spex-titles.tsv`    | Archive or wiki titles that Spexipedia spells differently                          |
+| `information.tsv`    | Fields of `Information - <spex>.xlsx` → spex page fields or facts                  |
+| `number-columns.tsv` | Columns of `Musik - <spex>.xlsx` → number fields and credit kinds                  |
+| `wiki-fields.tsv`    | Infobox fields of the old wiki → spex page facts and recording fields              |
+| `extensions.tsv`     | File types by extension                                                            |
+
+Kinds are never named in code: a rule names a kind, or takes it from a folder name, and the proposal matches it
+against the application's kinds and their aliases, read from its API.
+
+## Running
+
+Locally, against the local stack (`fgv-infra-deploy`), with the archive mounted (e.g. `sshfs fgv-archive:/tank/import/fgv/archive /archive -o ro`):
+
+```
+KEYCLOAK_CLIENT_SECRET=… ARCHIVE_ROOT=/archive ./gradlew bootRun --args='inventory'
+```
+
+On the archive server, which has Docker but no Java: `./gradlew bootJar`, copy the repo (or just `bin/` and
+`build/libs/`) there, fill in `bin/migrate.env` from `bin/migrate.env.example`, and run `bin/migrate.sh inventory`,
+`bin/migrate.sh propose all`, … The first inventory hashes 283 GB; later ones reuse the hashes of unchanged files.
+
+Not migrated: the committees' working files, `2. Osorterat／Inskickat` (the report lists it for an editor to look
+through), Gyckeljouren, the doodles and Karaoke. See `rules/folders.tsv`.
+
+## Tests
+
+`./gradlew test`. `WikiLiveTest` proposes from the real wiki when asked:
+`WIKI_LIVE_WORK=<folder> SPEX_FOLDERS=<file of "<year> <title>" lines> ./gradlew test --tests '*WikiLiveTest'`.

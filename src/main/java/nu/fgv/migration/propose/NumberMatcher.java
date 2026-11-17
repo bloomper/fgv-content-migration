@@ -1,0 +1,89 @@
+package nu.fgv.migration.propose;
+
+import nu.fgv.migration.Text;
+import nu.fgv.migration.archive.SpexSheets.NumberRow;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Matches a file to a number of its spex's music spreadsheet (content-import.md, 6.2, steps 4–5): by the leading
+ * number of its name (or its folder's) and its title. Both agreeing is exact; the title alone is fuzzy with its score;
+ * the number alone counts only when the name has no other words.
+ */
+public final class NumberMatcher {
+
+    public record NumberMatch(NumberRow number, String how, double score, String why) {
+
+        public Map<String, Object> note() {
+            return Records.match(how, score, why);
+        }
+    }
+
+    private static final Pattern LEADING = Pattern.compile("^\\s*(?:(?:nr|nummer|låt|track|spår)\\s*)?(\\d{1,3})\\b[\\s.\\-_)]*(.*)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    private final List<NumberRow> numbers;
+    private final double threshold;
+
+    public NumberMatcher(final List<NumberRow> numbers, final double threshold) {
+        this.numbers = numbers;
+        this.threshold = threshold;
+    }
+
+    /** The leading number of a name, and the rest. */
+    public static Map.Entry<Integer, String> split(final String name) {
+        final Matcher m = LEADING.matcher(name);
+
+        return m.matches() ? Map.entry(Integer.parseInt(m.group(1)), m.group(2).strip()) : Map.entry(-1, name.strip());
+    }
+
+    public Optional<NumberMatch> match(final String baseName, final String folderName) {
+        final Map.Entry<Integer, String> own = split(baseName);
+        final Map.Entry<Integer, String> folder = split(folderName);
+        // A folder such as "05. Låt 3 - Störst" names the number when the file itself does not
+        final boolean byFolder = own.getKey() < 0 && own.getValue().isBlank() || own.getKey() < 0 && folder.getKey() >= 0 && score(folder.getValue(), own.getValue()) < 0.5;
+        final int position = byFolder ? folder.getKey() : own.getKey();
+        final String title = byFolder ? folder.getValue() : own.getValue();
+        NumberRow byPosition = null;
+        NumberRow byTitle = null;
+        double best = 0;
+
+        for (final NumberRow number : numbers) {
+            if (number.position() != null && number.position() == position) {
+                byPosition = number;
+            }
+
+            final double score = title.isBlank() || number.title().isBlank() ? 0 : score(number.title(), title);
+
+            if (score > best) {
+                best = score;
+                byTitle = number;
+            }
+        }
+        if (byPosition != null && byPosition == byTitle && best >= 0.5) {
+            return Optional.of(new NumberMatch(byPosition, "exact", 1, "number " + position + " and title"));
+        }
+        if (byTitle != null && best >= threshold) {
+            return Optional.of(new NumberMatch(byTitle, "fuzzy", best, "title like " + byTitle.title()));
+        }
+        if (byPosition != null && Text.key(title).replaceAll("\\d", "").isBlank()) {
+            return Optional.of(new NumberMatch(byPosition, "fuzzy", 0.7, "number " + position + " only"));
+        }
+        return Optional.empty();
+    }
+
+    /** Similarity, or 0.9 when one title holds the other as words (file names often add the spex or a part). */
+    private static double score(final String numberTitle, final String text) {
+        final String a = " " + Text.key(numberTitle) + " ";
+        final String b = " " + Text.key(text) + " ";
+
+        if (a.length() > 5 && b.contains(a) || b.length() > 5 && a.contains(b)) {
+            return Math.max(0.9, Text.similarity(numberTitle, text));
+        }
+        return Text.similarity(numberTitle, text);
+    }
+}

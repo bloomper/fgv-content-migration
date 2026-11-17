@@ -1,0 +1,92 @@
+# Where the archive's files go (content-import.md, 2.1 and 6.3). The first rule whose pattern matches a path wins.
+#
+# pattern	target(s)	kind	spex	note
+#
+# Patterns: * is text within a folder name, ** any folders, <spex> a spex folder ("1987 Montgomery"), {kind} a folder
+# name taken as the kind, {kind:A|B} one of the names given. Case does not matter.
+# Targets: skip, or <app>.<what>; several joined by +. The kind is a name or alias of the application's kinds, or
+# {kind} / {folder} (the file's folder) taken from the path; "{folder}|Övrigt" falls back to Övrigt when no kind has
+# that name. A rule whose kind is taken from the path and matches no kind, without a fallback, does not apply.
+# spex: revival for a revival's material; name when the file is named "<year> <title>"; title when the file
+# names only the title. A spex folder inside a spex folder of the same name counts as the outer one.
+
+# Never: system files, partial downloads, installers
+**/Thumbs.db	skip
+**/.DS_Store	skip
+**/desktop.ini	skip
+**/*.filepart	skip
+**/*.lnk	skip
+**/*.exe	skip
+**/*.msi	skip
+**/*.dmg	skip
+**/*.ini	skip
+
+# Not migrated (content-import.md, 2.1)
+**/Doodles/**	skip			the doodles
+**/*Gyckeljour*/**	skip			Gyckeljouren
+**/*Gyckeljour*	skip			Gyckeljouren
+**/Karaoke/**	skip			another application
+<spex>/Allmänt/Poster i Spexet/**	skip			Spexregister's own migration
+<spex>/Allmänt/Spexipedia - *.txt	skip			a copy of the old wiki's page
+2. Osorterat*/**	skip			unsorted: an editor looks through it (report lists it)
+**/0. Väntar på granskning/**	skip			waiting for review
+0. Allt samlat/**	skip
+Att göra.pdf	skip
+
+# Spexipedia: the spex page
+<spex>/Allmänt/Information - *.xlsx	spexipedia.information
+<spex>/Allmänt/**	skip			the committees' working files
+<spex>/Karaktärer/Karaktärsbeskrivningar/Primär */*.xlsx	spexipedia.characters
+<spex>/Karaktärer/Karaktärsbeskrivningar/**	skip
+<spex>/Karaktärer/{kind}/Primär */*	spexipedia.characterImage	{kind}
+<spex>/Karaktärer/Övrigt/Karaktärsskisser/*	spexipedia.characterImage	Skiss
+<spex>/Karaktärer/{kind}/**	spexipedia.characterImage	{kind}
+<spex>/Karaktärer/Fotografier/**	spexgram.album	Övrigt
+<spex>/Karaktärer/Gruppbild/**	spexgram.album	Övrigt
+<spex>/Karaktärer/Övrigt/**	spexgram.album	Övrigt
+<spex>/Manus/Scener/*.xlsx	spexipedia.scenes
+<spex>/Musik/Översikt/Primär */*.xlsx	spexipedia.numbers
+<spex>/Musik/Översikt/**	skip
+<spex>/Affisch/Primär Affisch/*	spexipedia.poster
+<spex>/Affisch/**	skip			drafts and print files of the poster
+<spex>/Rebus/Primär Lösning/*	spexipedia.rebusSolution
+<spex>/Rebus/**/*ösning*	spexipedia.rebusSolution
+<spex>/Rebus/Primär Rebus/*	spexipedia.rebus
+<spex>/Rebus/**	skip
+<spex>/Väst/Docka/**	spexipedia.vest
+<spex>/Väst/Person/**	spexgram.album	Övrigt
+<spex>/Bilder/{kind:Fond|Scen|Rekvisita}/**	spexipedia.scenography	{kind}
+
+# Spexarkivet: documents and arrangements; synopses also give the spex page its synopsis text
+<spex>/Manus/Synopsis/**	archive.document+spexipedia.synopsis	Synopsis
+1. Synopsis/1. Uppsatta spex/*	archive.document+spexipedia.synopsis	Synopsis	title
+1. Synopsis/*	archive.document+spexipedia.synopsis	Synopsis	name
+1. Synopsis/**	skip			synopses of spex never staged: there is no spex to file them under
+<spex>/Manus/Primär Manus/*	archive.document	Manus
+<spex>/Manus/Övrigt/*.pdf	archive.document	Manus
+<spex>/Manus/**	skip
+<spex>/Program/Primär Program/*	archive.document	Program
+<spex>/Program/Övrigt/*.pdf	archive.document	Program
+<spex>/Program/**	skip			pictures and editing files of the programme
+<spex>/Musik/Arrangemang/**	archive.arrangement	Arrangemang
+<spex>/Musik/{kind:Midi|Notfil|Biss|Triss}/**	archive.arrangement	{kind}
+
+# Spexify
+<spex>/Musik/Ljudinspelning/Primär */*	spexify.album	Föreställning
+<spex>/Musik/Ljudinspelning/**	spexify.album	{folder}|Övrigt
+<spex>/Musik/Skivomslag/**	spexify.cover
+<spex>/Musik/Övrigt/**	spexify.album	{folder}|Övrigt
+
+# Spexflix
+<spex>/Videoinspelning/Nyuppsättning/**	spexflix.video	Föreställning	revival
+<spex>/Videoinspelning/{kind}/**	spexflix.video	{kind}|Övrigt
+
+# A revival's material: by type of file in the targets below (each proposal takes what it can show)
+<spex>/Nyuppsättning/**	spexgram.album+spexify.album	{folder}|Övrigt	revival
+
+# Spexgram
+<spex>/Bilder/Primär Bilder/**	spexgram.album	Föreställning
+<spex>/Bilder/**	spexgram.album	{folder}|Övrigt
+
+# Leftovers of a spex folder: the report lists them
+<spex>/Teknik/**	skip			lighting and sound working files

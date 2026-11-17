@@ -1,0 +1,32 @@
+spring:
+  main:
+    web-application-type: none
+    banner-mode: off
+
+migration:
+  # FGV's file archive (a copy of the Google Drive "Spexdatabas"), read only
+  archive-root: ${ARCHIVE_ROOT:/archive}
+  # Inventory, proposals and unpacked zips; nothing in it is secret, but it holds names from the spreadsheets
+  work-root: ${WORK_ROOT:./work}
+  # Keycloak's token endpoint and the client fgv-content-migration (IMPORT on the five applications, SYNC on Spexipedia)
+  token-url: ${KEYCLOAK_TOKEN_URL:https://auth.fgv.local.nu:8443/auth/realms/fgv/protocol/openid-connect/token}
+  client-id: ${KEYCLOAK_CLIENT_ID:fgv-content-migration}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:}
+  # The applications' APIs: GraphQL at <url>/api/graphql, import files at <url>/api/import/files/<sha256>
+  apps:
+    spexipedia: ${SPEXIPEDIA_API_URL:https://api.spexipedia.fgv.local.nu:8443}
+    archive: ${ARCHIVE_API_URL:https://api.arkiv.fgv.local.nu:8443}
+    spexify: ${SPEXIFY_API_URL:https://api.spexify.fgv.local.nu:8443}
+    spexflix: ${SPEXFLIX_API_URL:https://api.spexflix.fgv.local.nu:8443}
+    spexgram: ${SPEXGRAM_API_URL:https://api.spexgram.fgv.local.nu:8443}
+  # The old MediaWiki, read through its public API
+  wiki-api-url: ${WIKI_API_URL:https://spexipedia.fgv.nu/api.php}
+  # How similar two titles must be (0–1) to be matched without a person looking; weaker matches are proposed unmatched
+  match-threshold: 0.82
+  # Records per call of importBatch (the APIs take at most 500)
+  batch-size: 200
+
+logging:
+  level:
+    root: warn
+    nu.fgv.migration: info

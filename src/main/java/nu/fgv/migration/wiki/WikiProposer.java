@@ -1,0 +1,371 @@
+package nu.fgv.migration.wiki;
+
+import nu.fgv.migration.Rules;
+import nu.fgv.migration.Text;
+import nu.fgv.migration.apps.SpexCatalog;
+import nu.fgv.migration.apps.SpexCatalog.SpexMatch;
+import nu.fgv.migration.propose.Proposal;
+import nu.fgv.migration.propose.Proposal.Group;
+import nu.fgv.migration.wiki.WikiClient.Page;
+import nu.fgv.migration.wiki.WikiClient.WikiFile;
+import nu.fgv.migration.wiki.Wikitext.Template;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static nu.fgv.migration.propose.Records.match;
+import static nu.fgv.migration.propose.Records.of;
+import static nu.fgv.migration.propose.Records.put;
+
+/**
+ * Spexipedia from the old MediaWiki (content-import.md, 6.2, step 3). A page with {@code {{Infobox spex}}} gives facts
+ * of its spex's page; one with {@code {{Infobox skiva}}} a recording with its tracks and cover; every other page an
+ * article in Markdown with its categories and images; category pages nested categories. Every old title gets a
+ * redirect to where its content went, so links to the old wiki keep working.
+ */
+@Component
+public class WikiProposer {
+
+    private static final Logger log = LoggerFactory.getLogger(WikiProposer.class);
+    private static final Pattern CATALOGUE = Pattern.compile("^(.*?)\\s+-\\s+([A-ZÅÄÖ]{2,6}\\s*[\\d][\\d/ -]*[a-z]?)$");
+    private static final Pattern SIDE = Pattern.compile("(?i)'*\\s*(?:(?:sid|sida|side|skiva)\\s+(\\S+?)|([a-z]{2,5}-\\d{3}))'*\\s*$");
+    private static final Pattern LINK = Pattern.compile("\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|([^\\]]+))?]]");
+    private static final Pattern DATE_NAMED = Pattern.compile("(?i)(\\d{1,2})\\s+(januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)\\s+((?:19|20)\\d\\d)");
+    private static final Pattern DATE_SLASH = Pattern.compile("(\\d{1,2})/(\\d{1,2})\\s*-?\\s*((?:19|20)\\d\\d)");
+    private static final Pattern DATE_ISO = Pattern.compile("((?:19|20)\\d\\d)-(\\d\\d)-(\\d\\d)");
+    private static final Pattern YEAR = Pattern.compile("(?<!\\d)((?:19|20)\\d\\d)(?!\\d)");
+    private static final List<String> MONTHS = List.of("januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti",
+            "september", "oktober", "november", "december");
+
+    private final WikiClient wiki;
+    private final SpexCatalog catalog;
+    private final Rules rules;
+
+    public WikiProposer(final WikiClient wiki, final SpexCatalog catalog, final Rules rules) {
+        this.wiki = wiki;
+        this.catalog = catalog;
+        this.rules = rules;
+    }
+
+    public Proposal propose() throws IOException {
+        final Proposal.Builder proposal = Proposal.builder("spexipedia", "spexipedia-wiki", "articleCategories", "pages", "recordings", "articles", "redirects");
+        final List<Page> pages = wiki.pages();
+        final Map<String, Page> byTitle = new HashMap<>();
+        final Map<String, String> spexPaths = new HashMap<>();
+        final Map<String, String> targets = new HashMap<>();
+        final Set<String> categories = new LinkedHashSet<>();
+
+        pages.forEach(page -> byTitle.put(Text.key(page.title()), page));
+
+        // First the spex pages, so links to them in articles go to the spex page
+        for (final Page page : pages) {
+            infobox(page, "infobox spex").ifPresent(box -> {
+                final SpexMatch spex = catalog.folder(spexFolder(box));
+
+                spex.spex().ifPresent(s -> spexPaths.put(Text.key(page.title()), "/spex/" + s.id()));
+            });
+        }
+        for (final Page page : pages) {
+            if (page.ns() == 14) {
+                final String name = page.title().replaceFirst("^[^:]+:", "");
+
+                categories.add(name);
+                proposal.add(proposal.group("Kategori:" + name, match("exact", 1, "category page")), "articleCategories",
+                        of("sourceKey", "wiki:Kategori:" + name, "name", name,
+                                "description", Text.blankToNull(markdown(proposal, page, spexPaths, new ArrayList<>())),
+                                "parents", page.categories()));
+                continue;
+            }
+            if (Wikitext.redirect(page.text()).isPresent()) {
+                continue;
+            }
+
+            final Optional<Template> spexBox = infobox(page, "infobox spex");
+            final Optional<Template> recordBox = infobox(page, "infobox skiva");
+
+            if (spexBox.isPresent()) {
+                spexPage(proposal, page, spexBox.get(), spexPaths, targets);
+            } else if (recordBox.isPresent()) {
+                recording(proposal, page, recordBox.get(), byTitle, spexPaths, targets);
+            } else {
+                article(proposal, page, spexPaths, targets);
+            }
+            page.categories().stream().filter(c -> !categories.contains(c)).forEach(categories::add);
+        }
+
+        // Categories pages name without having a page of their own
+        for (final String name : categories) {
+            if (pages.stream().noneMatch(p -> p.ns() == 14 && p.title().replaceFirst("^[^:]+:", "").equals(name))) {
+                proposal.add(proposal.group("Kategori:" + name, match("exact", 1, "category without a page")), "articleCategories",
+                        of("sourceKey", "wiki:Kategori:" + name, "name", name));
+            }
+        }
+        redirects(proposal, pages, targets);
+        return proposal.build();
+    }
+
+    private void spexPage(final Proposal.Builder proposal, final Page page, final Template box, final Map<String, String> spexPaths,
+                          final Map<String, String> targets) throws IOException {
+        final String folder = spexFolder(box);
+        final SpexMatch spex = catalog.folder(folder);
+        final Group group = proposal.group(page.title(), match(spex.how(), spex.score(), spex.why()));
+        final Map<String, Object> record = of("sourceKey", "wiki:" + page.title(), "spexId", spex.spex().map(s -> s.id().toString()).orElse(null));
+        final List<Map<String, Object>> facts = new ArrayList<>();
+
+        for (final Map.Entry<String, String> field : box.fields().entrySet()) {
+            final String value = plain(field.getValue());
+            final Optional<String> target = rules.wikiField("spex", field.getKey());
+
+            if (value.isBlank() || target.isEmpty() || "ignore".equals(target.get())) {
+                continue;
+            }
+            if ("premiere".equals(target.get())) {
+                date(value).ifPresent(d -> record.put("premiere", d));
+
+                final int at = value.indexOf(" i ");
+
+                rules.wikiField("spex", "première.plats").filter(t -> at > 0)
+                        .ifPresent(t -> facts.add(of("kind", t.substring(5), "value", value.substring(at + 3).strip())));
+            } else if (target.get().startsWith("fact:")) {
+                facts.add(of("kind", target.get().substring(5), "value", value));
+            } else {
+                put(record, target.get(), value);
+            }
+        }
+        put(record, "facts", facts);
+        if (record.size() > 2) {
+            proposal.add(group, "pages", record);
+        }
+        spex.spex().ifPresent(s -> targets.put(page.title(), "path:/spex/" + s.id()));
+
+        // Text beside the infobox becomes an article, linked from nothing but kept
+        final List<Map<String, Object>> images = new ArrayList<>();
+        final String body = markdown(proposal, page, spexPaths, images);
+
+        if (body.length() > 200) {
+            proposal.add(group, "articles", of("sourceKey", "wiki:" + page.title() + " (wiki)", "title", page.title() + " (från gamla wikin)",
+                    "body", body, "categories", page.categories(), "images", images));
+        }
+    }
+
+    private void recording(final Proposal.Builder proposal, final Page page, final Template box, final Map<String, Page> byTitle,
+                           final Map<String, String> spexPaths, final Map<String, String> targets) throws IOException {
+        final String name = plain(field(box, "skivnamn")).isBlank() ? page.title() : plain(field(box, "skivnamn"));
+        final Matcher catalogue = CATALOGUE.matcher(name);
+        final Group group = proposal.group(page.title(), match(catalogue.matches() ? "exact" : "none", catalogue.matches() ? 1 : 0,
+                catalogue.matches() ? "catalogue number from the title" : "no catalogue number in " + name));
+        final Map<String, Object> record = of("sourceKey", "wiki:" + page.title(),
+                "catalogueNumber", catalogue.matches() ? catalogue.group(2).strip() : name,
+                "title", plain(field(box, "dennaskiva")).isBlank() ? (catalogue.matches() ? catalogue.group(1) : name) : plain(field(box, "dennaskiva")));
+
+        // The spex: the first link in the description to a spex page
+        final Matcher link = LINK.matcher(field(box, "beskrivning"));
+
+        while (link.find() && !record.containsKey("spexId")) {
+            Page linked = byTitle.get(Text.key(link.group(1)));
+
+            if (linked != null && Wikitext.redirect(linked.text()).isPresent()) {
+                linked = byTitle.get(Text.key(Wikitext.redirect(linked.text()).get()));
+            }
+
+            final Optional<Template> spexBox = linked == null ? Optional.empty() : infobox(linked, "infobox spex");
+
+            spexBox.flatMap(b -> catalog.folder(spexFolder(b)).spex()).ifPresent(s -> record.put("spexId", s.id().toString()));
+        }
+        // Else the title before the catalogue number and the year the description, release or recording names
+        if (!record.containsKey("spexId") && catalogue.matches()) {
+            year(plain(field(box, "beskrivning"))).or(() -> year(field(box, "inspelad"))).or(() -> year(field(box, "utgiven")))
+                    .flatMap(y -> catalog.folder(y + " " + catalogue.group(1)).spex())
+                    .ifPresent(s -> record.put("spexId", s.id().toString()));
+        }
+        for (final Map.Entry<String, String> field : box.fields().entrySet()) {
+            final Optional<String> target = rules.wikiField("skiva", field.getKey());
+            final String value = plain(field.getValue());
+
+            if (value.isBlank() || target.isEmpty() || "ignore".equals(target.get())) {
+                continue;
+            }
+            if ("front".equals(target.get()) || "back".equals(target.get())) {
+                final Optional<WikiFile> file = wiki.file(field.getValue().strip());
+
+                file.ifPresent(f -> record.put(target.get(), proposal.file(f.sha256(), "work:" + f.path(), field.getValue().strip())));
+            } else if ("released".equals(target.get()) || "recorded".equals(target.get())) {
+                put(record, target.get(), date(value).or(() -> year(value)).orElse(null));
+            } else {
+                put(record, target.get(), value);
+            }
+        }
+
+        final List<Map<String, Object>> tracks = tracks(page.text());
+
+        put(record, "tracks", tracks);
+        proposal.add(group, "recordings", record);
+        targets.put(page.title(), "wiki:" + page.title());
+
+        final List<Map<String, Object>> images = new ArrayList<>();
+        final String rest = markdown(proposal, page, spexPaths, images).replaceAll("(?s)## Spårlista.*?(?=\\n## |\\z)", "").strip();
+
+        if (rest.length() > 200) {
+            put(record, "description", Optional.ofNullable((String) record.get("description")).map(d -> d + "\n\n").orElse("") + rest);
+        }
+    }
+
+    private void article(final Proposal.Builder proposal, final Page page, final Map<String, String> spexPaths,
+                         final Map<String, String> targets) throws IOException {
+        final Group group = proposal.group(page.title(), match("exact", 1, "article"));
+        final List<Map<String, Object>> images = new ArrayList<>();
+        final String body = markdown(proposal, page, spexPaths, images);
+        final int slash = page.title().lastIndexOf('/');
+
+        proposal.add(group, "articles", of("sourceKey", "wiki:" + page.title(), "title", page.title(),
+                "body", body.isBlank() ? "*(Tom sida i gamla wikin.)*" : body, "categories", page.categories(),
+                "parentSourceKey", slash > 0 ? "wiki:" + page.title().substring(0, slash) : null, "images", images));
+        targets.put(page.title(), "wiki:" + page.title());
+    }
+
+    /** Old titles to where they went; the wiki's own redirects follow their target. */
+    private void redirects(final Proposal.Builder proposal, final List<Page> pages, final Map<String, String> targets) {
+        final Group group = proposal.group("Omdirigeringar", match("exact", 1, "old titles"));
+
+        for (final Page page : pages) {
+            if (page.ns() != 0) {
+                continue;
+            }
+
+            String target = targets.get(page.title());
+            final Optional<String> redirect = Wikitext.redirect(page.text());
+
+            if (redirect.isPresent()) {
+                target = targets.entrySet().stream().filter(e -> Text.key(e.getKey()).equals(Text.key(redirect.get())))
+                        .map(Map.Entry::getValue).findFirst().orElse(null);
+            }
+            if (target == null) {
+                proposal.unplaced("wiki:" + page.title(), redirect.map(r -> "redirects to " + r + ", which went nowhere").orElse("went nowhere"));
+                continue;
+            }
+            proposal.add(group, "redirects", of("sourceKey", "wiki:redirect:" + page.title(), "oldTitle", page.title(),
+                    "target", target.startsWith("path:") ? target.substring(5) : null,
+                    "targetSourceKey", target.startsWith("wiki:") ? target : null));
+        }
+    }
+
+    /** The tracks of the Spårlista table: rows {@code Sid 1} start a side, then a number and a title per row. */
+    static List<Map<String, Object>> tracks(final String text) {
+        final List<Map<String, Object>> tracks = new ArrayList<>();
+        final int heading = text.indexOf("Spårlista");
+        final int start = heading < 0 ? -1 : text.indexOf("{|", heading);
+        final int end = start < 0 ? -1 : text.indexOf("\n|}", start);
+
+        if (end < 0) {
+            return tracks;
+        }
+
+        String side = null;
+
+        for (final List<String> row : Wikitext.rows(text.substring(start, end))) {
+            final List<String> cells = row.stream().map(c -> plain(c).strip()).filter(c -> !c.isEmpty()).toList();
+
+            if (cells.isEmpty()) {
+                continue;
+            }
+
+            final Matcher sideRow = SIDE.matcher(cells.getFirst());
+
+            if (sideRow.matches() && cells.size() == 1) {
+                side = sideRow.group(1) != null ? sideRow.group(1) : sideRow.group(2);
+            } else {
+                final String title = cells.size() > 1 && cells.getFirst().matches("[A-Za-z]?\\d+[.:]?") ? cells.get(1) : cells.getFirst();
+
+                if (!title.matches("(?i)nr|titel|låt|#")) {
+                    tracks.add(of("side", side, "title", title));
+                }
+            }
+        }
+        return tracks;
+    }
+
+    private String markdown(final Proposal.Builder proposal, final Page page, final Map<String, String> spexPaths,
+                            final List<Map<String, Object>> images) {
+        final String body = Wikitext.toMarkdown(page.text(), name -> {
+            try {
+                final Optional<WikiFile> file = wiki.file(name);
+
+                if (file.isEmpty()) {
+                    log.warn("The wiki has no file {} (on {})", name, page.title());
+                    return Optional.empty();
+                }
+
+                final String key = file.get().sha256().substring(0, 16);
+
+                if (images.stream().noneMatch(i -> key.equals(i.get("key")))) {
+                    images.add(of("key", key, "file", proposal.file(file.get().sha256(), "work:" + file.get().path(), name)));
+                }
+                return Optional.of(key);
+            } catch (final IOException | RuntimeException e) {
+                log.warn("Could not download {}: {}", name, e.getMessage());
+                return Optional.empty();
+            }
+        });
+
+        // Links to spex pages go to the spex; other links stay wiki links to articles
+        return LINK.matcher(body).replaceAll(m -> {
+            final String path = spexPaths.get(Text.key(m.group(1)));
+
+            return Matcher.quoteReplacement(path == null ? m.group() : "[" + (m.group(2) != null ? m.group(2) : m.group(1)) + "](" + path + ")");
+        });
+    }
+
+    /** "2013 Zheng" from an infobox's spexår (the first year of "2013/2014") and uppsättning. */
+    private static String spexFolder(final Template box) {
+        return year(field(box, "spexår")).orElse("") + " " + plain(field(box, "uppsättning"));
+    }
+
+    private static Optional<Template> infobox(final Page page, final String name) {
+        return Wikitext.templates(page.text()).stream().filter(t -> t.name().toLowerCase(Locale.ROOT).equals(name)).findFirst();
+    }
+
+    private static String field(final Template template, final String name) {
+        return template.fields().getOrDefault(name, "");
+    }
+
+    /** Wikitext as plain text: links as their labels, no markup. */
+    static String plain(final String wikitext) {
+        return LINK.matcher(wikitext).replaceAll(m -> Matcher.quoteReplacement(m.group(2) != null ? m.group(2) : m.group(1)))
+                .replaceAll("(?i)<br\\s*/?>", ", ").replaceAll("<[^>]+>", "").replace("'''", "").replace("''", "").strip();
+    }
+
+    /** yyyy-mm-dd from {@code 15 april 1967}, {@code 13/10 1967} or {@code 1967-04-15}. */
+    static Optional<String> date(final String text) {
+        Matcher m = DATE_NAMED.matcher(text);
+
+        if (m.find()) {
+            return Optional.of("%s-%02d-%02d".formatted(m.group(3), MONTHS.indexOf(m.group(2).toLowerCase(Locale.ROOT)) + 1, Integer.parseInt(m.group(1))));
+        }
+        m = DATE_SLASH.matcher(text);
+        if (m.find() && Integer.parseInt(m.group(2)) <= 12) {
+            return Optional.of("%s-%02d-%02d".formatted(m.group(3), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(1))));
+        }
+        m = DATE_ISO.matcher(text);
+        return m.find() ? Optional.of(m.group()) : Optional.empty();
+    }
+
+    static Optional<String> year(final String text) {
+        final Matcher m = YEAR.matcher(text);
+
+        return m.find() ? Optional.of(m.group(1)) : Optional.empty();
+    }
+
+}

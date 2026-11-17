@@ -1,0 +1,11 @@
+# <infobox>.<field> of the old wiki	field of the record, fact:<fact kind>, or ignore. Fields not named are ignored.
+# Infobox spex → the spex page. Its board and tasks are Spexregister's; the poster and vest come from the archive.
+spex.première	premiere
+spex.première.plats	fact:Spelplats
+spex.föreställningar	fact:Antal föreställningar
+# Infobox skiva → a recording
+skiva.media	medium
+skiva.utgiven	released
+skiva.inspelad	recorded
+skiva.skivkonvolut	front
+skiva.baksida	back

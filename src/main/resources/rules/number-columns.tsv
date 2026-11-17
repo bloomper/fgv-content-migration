@@ -1,0 +1,22 @@
+# Column of "Musik - <spex>.xlsx"	position, title, kind, originalTitle, originalArtist, fromWork, firstLine,
+# credit:<credit kind name or alias>, or ignore. Names in credit cells are split at commas, "och", "/" and "&".
+Ordning	position
+Titel	title
+Typ	kind
+Originalsång	originalTitle
+Ur	fromWork
+Kompositör	credit:Musik
+Arrangör	credit:Arrangemang
+Textförfattare	credit:Text
+Koreografi	credit:Koreografi
+Första strofen	firstLine
+Tillstånd	ignore
+Arrangemang (fil)	ignore
+Ljudinspelning (fil)	ignore
+Midi (fil)	ignore
+Låttext (fil)	ignore
+Biss (fil)	ignore
+Triss (fil)	ignore
+Ljudinspelning Nyupps. (fil)	ignore
+Notfil (fil)	ignore
+Övrigt (mapp)	ignore

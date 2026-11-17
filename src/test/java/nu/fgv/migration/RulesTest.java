@@ -1,0 +1,81 @@
+package nu.fgv.migration;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class RulesTest {
+
+    @TempDir
+    Path work;
+
+    private Rules rules() {
+        return new Rules(new MigrationProperties(Path.of("/archive"), work, "", "", "", Map.of(), "", 0.82, 200));
+    }
+
+    /** Pretends Spexipedia's character image and scenography kinds are these, and nothing else is a kind. */
+    private static boolean known(final String target, final String kind) {
+        return "spexipedia.characterImage".equals(target) && Set.of("skisser", "sminkskisser").contains(kind.toLowerCase())
+               || "spexipedia.scenography".equals(target) && Set.of("fond", "scen", "rekvisita").contains(kind.toLowerCase());
+    }
+
+    private String target(final String path) {
+        return rules().place(path, RulesTest::known).map(p -> p.rule().target()).orElse("(none)");
+    }
+
+    @Test
+    void placesFilesByTheFirstRuleThatMatches() {
+        assertThat(target("1987 Montgomery/Allmänt/Information - 1987 Montgomery.xlsx")).isEqualTo("spexipedia.information");
+        assertThat(target("1987 Montgomery/Allmänt/Budget 1987.xlsx")).isEqualTo("skip");
+        assertThat(target("1987 Montgomery/Affisch/Primär Affisch/1987 Montgomery - Affisch.jpg")).isEqualTo("spexipedia.poster");
+        assertThat(target("1987 Montgomery/Rebus/Primär Rebus/Rebus - lösning.jpg")).isEqualTo("spexipedia.rebusSolution");
+        assertThat(target("1987 Montgomery/Bilder/Doodles/Primär Doodles/a.jpg")).isEqualTo("skip");
+        assertThat(target("1987 Montgomery/Bilder/Fond/a.jpg")).isEqualTo("spexipedia.scenography");
+        assertThat(target("1987 Montgomery/Bilder/Övrigt/Rephelg 2/IMG_1.jpg")).isEqualTo("spexgram.album");
+        assertThat(target("1. Synopsis/1987 Montgomery.pdf")).isEqualTo("archive.document+spexipedia.synopsis");
+        assertThat(target("2. Osorterat／Inskickat/x.jpg")).isEqualTo("skip");
+        assertThat(target("1987 Montgomery/Videoinspelning/Buskföreställning/akt1.mp4")).isEqualTo("spexflix.video");
+        assertThat(target("3. Sångböcker/Sångbok.pdf")).isEqualTo("(none)");
+        assertThat(target("2025 Ask Och Embla/Rebus/Primär Lösning/Lösning 1.jpg")).isEqualTo("spexipedia.rebusSolution");
+        assertThat(target("2018 Geronimo/2018 Geronimo/Musik/Midi/x.mid")).isEqualTo("archive.arrangement");
+        assertThat(target("1. Synopsis/Ansgar/Ansgar.pdf")).isEqualTo("skip");
+    }
+
+    @Test
+    void aKindFromThePathMustBeAKindUnlessTheRuleFallsBack() {
+        assertThat(target("1987 Montgomery/Karaktärer/Skisser/Primär Skisser/Kung.jpg")).isEqualTo("spexipedia.characterImage");
+        // Fotografier is no character image kind, so a later rule takes it
+        assertThat(target("1987 Montgomery/Karaktärer/Fotografier/Primär Fotografier/Kung.jpg")).isEqualTo("spexgram.album");
+
+        final Rules.Placement placement = rules().place("1987 Montgomery/Bilder/Övrigt/Rephelg 2/IMG_1.jpg", RulesTest::known).orElseThrow();
+
+        assertThat(placement.text()).isEqualTo("Rephelg 2");
+        assertThat(placement.fromPath()).isTrue();
+        assertThat(placement.fallback()).isEqualTo("Övrigt");
+    }
+
+    @Test
+    void readsTheOtherTables() {
+        final Rules rules = rules();
+
+        assertThat(rules.informationField("Spexbeskrivning - kort")).contains("shortDescription");
+        assertThat(rules.numberColumn("Kompositör")).contains("credit:Musik");
+        assertThat(rules.wikiField("spex", "Première")).contains("premiere");
+        assertThat(rules.mediaType("a/b/IMG.JPG")).isEqualTo("image");
+    }
+
+    @Test
+    void similarityIgnoresCaseAccentsAndPunctuation() {
+        assertThat(Text.similarity("Jeanne d'Arc", "Jeanne D Arc")).isEqualTo(1);
+        assertThat(Text.similarity("Montgomery", "Montgommery")).isGreaterThan(0.85);
+        assertThat(Text.similarity("Bojan", "Montgomery")).isLessThan(0.3);
+        assertThat(Text.similarity("Erik XIV", "Erik 14")).isEqualTo(1);
+        assertThat(Text.similarity("Cæsarion", "Caesarion")).isEqualTo(1);
+        assertThat(Text.key("Karl I i Vill")).isEqualTo("karl i i vill");
+    }
+}

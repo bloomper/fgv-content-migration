@@ -1,0 +1,43 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.2'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'nu.fgv.migration'
+version = '1.0.0'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-restclient'
+    implementation 'org.springframework.boot:spring-boot-starter-json'
+    // The archive's spreadsheets (.xlsx) and Word files (.docx)
+    implementation 'org.apache.poi:poi-ooxml:5.4.1'
+    // Synopses that are text PDFs
+    implementation 'org.apache.pdfbox:pdfbox:3.0.5'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xlint:all,-processing,-serial', '-Werror']
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+bootRun {
+    // Arguments and the working directory come from the command line: ./gradlew bootRun --args='propose …'
+    workingDir = project.rootDir
+}
