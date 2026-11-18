@@ -243,7 +243,7 @@ class PipelineTest {
     void spexipediaGetsTheSpreadsheetsAndImages() throws Exception {
         final Proposal proposal = spexipedia.propose();
 
-        assertThat(record(proposal, "pages", 0)).containsEntry("spexId", SPEX).containsEntry("generation", "Nya spexet")
+        assertThat(record(proposal, "pages", 0)).containsEntry("spexId", SPEX).doesNotContainKey("generation")
                 .containsEntry("shortDescription", "Ett spex om en general").containsKey("poster");
         assertThat(keys(proposal, "numbers")).containsExactly("archive:1987 Montgomery/Musik/1", "archive:1987 Montgomery/Musik/2");
         assertThat(record(proposal, "numbers", 0)).containsEntry("kind", "sång").containsEntry("originalTitle", "Yesterday")
