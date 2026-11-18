@@ -145,6 +145,19 @@ public class SpexCatalog {
                 }
             }
         }
+        // A revival filed with another spex of the same title (the 2008 Cæsarion is the 1953 one's, filed with 1950's)
+        final String title = Text.key(original.spex().get().title());
+        final Matcher again = YEAR.matcher(path.substring(Math.min(path.length(), folder.length())));
+
+        while (again.find()) {
+            final String year = again.group(1);
+            final Optional<Spex> other = all().stream().filter(spex -> spex.revival() && spex.year().equals(year)
+                    && all().stream().anyMatch(o -> o.id().equals(spex.parentId()) && Text.key(o.title()).equals(title))).findFirst();
+
+            if (other.isPresent()) {
+                return new SpexMatch(other, "fuzzy", 0.9, "revival of " + year + " of another " + original.spex().get().title());
+            }
+        }
         if (revivals.size() == 1) {
             return new SpexMatch(Optional.of(revivals.getFirst()), "fuzzy", 0.9, "the only revival");
         }
