@@ -25,7 +25,8 @@ public class MigrationApplication {
             Usage:
               inventory                     walk the archive, hash every file (work/inventory.tsv)
               propose <proposal>…           write work/proposals/<proposal>.json; proposals:
-                                            spexipedia, spexipedia-wiki, archive, spexify, spexflix, spexgram, or all
+                                            spexipedia, spexipedia-wiki, archive, archive-wiki, spexify,
+                                            spexify-wiki, spexflix, spexgram, or all
               try <proposal>                send a proposal as a dry run (work/results/<proposal>-dry-run.json)
               apply <proposal>              send a proposal (work/results/<proposal>.json, work/ids/<app>.json)
               forget <app> <source prefix>  remove what an import made and nobody has published or changed
@@ -49,13 +50,15 @@ public class MigrationApplication {
                 case "inventory" -> inventory.run();
                 case "propose" -> {
                     final List<String> names = args.length == 2 && "all".equals(args[1])
-                            ? List.of("spexipedia", "spexipedia-wiki", "archive", "spexify", "spexflix", "spexgram")
+                            ? List.of("spexipedia", "spexipedia-wiki", "archive", "archive-wiki", "spexify", "spexify-wiki", "spexflix", "spexgram")
                             : List.of(args).subList(1, args.length);
 
                     for (final String name : names) {
                         applier.save(switch (name) {
                             case "spexipedia" -> spexipedia.propose();
                             case "spexipedia-wiki" -> wiki.propose();
+                            case "spexify-wiki" -> wiki.proposeAll().spexify();
+                            case "archive-wiki" -> wiki.proposeAll().archive();
                             case "archive" -> archive.propose();
                             case "spexify" -> media.spexify();
                             case "spexflix" -> media.spexflix();

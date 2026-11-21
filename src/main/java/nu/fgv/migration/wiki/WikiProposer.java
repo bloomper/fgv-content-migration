@@ -78,8 +78,36 @@ public class WikiProposer {
         this.register = register;
     }
 
+    /**
+     * What the old wiki and the song register give each application (fgv-infra-deploy docs/data-ownership.md): spex
+     * pages, articles, categories and redirects to Spexipedia; records (the wiki's record pages and the register's
+     * records) to Spexify, as albums of its discography whose tracks wait for their audio; the spex books to Spexarkivet.
+     */
+    public record Proposals(Proposal spexipedia, Proposal spexify, Proposal archive) {
+    }
+
+    private Proposal.@Nullable Builder discography;
+    private Proposal.@Nullable Builder books;
+    private @Nullable Proposals proposed;
+
+    /** The Spexipedia part: spex pages, articles, categories and redirects. */
     public Proposal propose() throws IOException {
-        final Proposal.Builder proposal = Proposal.builder("spexipedia", "spexipedia-wiki", "articleCategories", "pages", "recordings", "articles", "redirects");
+        return proposeAll().spexipedia();
+    }
+
+    /** All three proposals, made once per run. */
+    public synchronized Proposals proposeAll() throws IOException {
+        if (proposed == null) {
+            proposed = make();
+        }
+        return proposed;
+    }
+
+    private Proposals make() throws IOException {
+        final Proposal.Builder proposal = Proposal.builder("spexipedia", "spexipedia-wiki", "articleCategories", "pages", "articles", "redirects");
+
+        discography = Proposal.builder("spexify", "spexify-wiki", "albums", "tracks");
+        books = Proposal.builder("archive", "archive-wiki", "documents");
         final List<Page> pages = wiki.pages();
         final Map<String, Page> byTitle = new HashMap<>();
         final Map<String, String> spexPaths = new HashMap<>();
@@ -133,10 +161,49 @@ public class WikiProposer {
         }
         redirects(proposal, pages, targets);
         if (register != null) {
-            registerRecords(proposal);
-            spexBooks(proposal);
+            registerRecords();
+            spexBooks();
         }
-        return proposal.build();
+        return new Proposals(proposal.build(), Objects.requireNonNull(discography).build(), Objects.requireNonNull(books).build());
+    }
+
+    /**
+     * A record as an album of Spexify's discography (Spexipedia's spec, 4.4): the catalogue number, medium, dates and
+     * covers, and its tracks without audio, each linked to its number; an album of the same recording made from the
+     * archive's audio files is merged into it by an editor.
+     */
+    private void addRecord(final String groupKey, final Map<String, Object> match, final Map<String, Object> record) {
+        final Proposal.Builder target = Objects.requireNonNull(discography);
+        final Group group = target.group(groupKey, match);
+        final String key = (String) record.get("sourceKey");
+        final Map<String, Object> album = of("sourceKey", key, "kind", "skiva", "title", record.get("title"),
+                "catalogueNumber", record.get("catalogueNumber"));
+
+        if (record.get("spexId") != null) {
+            album.put("spexIds", List.of(record.get("spexId")));
+        }
+        for (final String field : List.of("medium", "released", "recorded", "description", "_source")) {
+            put(album, field, record.get(field));
+        }
+        put(album, "cover", record.get("front"));
+        put(album, "backCover", record.get("back"));
+        Optional.ofNullable((String) record.get("released")).flatMap(r -> year(r)).ifPresent(y -> album.put("year", Integer.valueOf(y)));
+        album.put("_note", "From the old wiki or the song register; merge it with an album of the same recording from the archive's audio, if there is one");
+        target.add(group, "albums", album);
+
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> tracks = (List<Map<String, Object>>) record.getOrDefault("tracks", List.of());
+
+        for (int i = 0; i < tracks.size(); i++) {
+            final Map<String, Object> track = new LinkedHashMap<>(tracks.get(i));
+            final Map<String, Object> out = of("sourceKey", key + "/" + (i + 1), "albumSourceKey", key, "trackNumber", i + 1,
+                    "title", track.get("title"));
+
+            put(out, "side", track.get("side"));
+            put(out, "numberId", track.get("numberId"));
+            put(out, "_number", track.get("_number"));
+            target.add(group, "tracks", out);
+        }
     }
 
     private void spexPage(final Proposal.Builder proposal, final Page page, final Template box, final Map<String, String> spexPaths,
@@ -187,8 +254,8 @@ public class WikiProposer {
                            final Map<String, String> spexPaths, final Map<String, String> targets) throws IOException {
         final String name = plain(field(box, "skivnamn")).isBlank() ? page.title() : plain(field(box, "skivnamn"));
         final Matcher catalogue = CATALOGUE.matcher(name);
-        final Group group = proposal.group(page.title(), match(catalogue.matches() ? "exact" : "none", catalogue.matches() ? 1 : 0,
-                catalogue.matches() ? "catalogue number from the title" : "no catalogue number in " + name));
+        final Group group = new Group(page.title(), match(catalogue.matches() ? "exact" : "none", catalogue.matches() ? 1 : 0,
+                catalogue.matches() ? "catalogue number from the title" : "no catalogue number in " + name), null, Map.of());
         final Map<String, Object> record = of("sourceKey", "wiki:" + page.title(),
                 "catalogueNumber", catalogue.matches() ? catalogue.group(2).strip() : name,
                 "title", plain(field(box, "dennaskiva")).isBlank() ? (catalogue.matches() ? catalogue.group(1) : name) : plain(field(box, "dennaskiva")));
@@ -223,7 +290,7 @@ public class WikiProposer {
             if ("front".equals(target.get()) || "back".equals(target.get())) {
                 final Optional<WikiFile> file = wiki.file(field.getValue().strip());
 
-                file.ifPresent(f -> record.put(target.get(), proposal.file(f.sha256(), "work:" + f.path(), field.getValue().strip())));
+                file.ifPresent(f -> record.put(target.get(), Objects.requireNonNull(discography).file(f.sha256(), "work:" + f.path(), field.getValue().strip())));
             } else if ("released".equals(target.get()) || "recorded".equals(target.get())) {
                 put(record, target.get(), date(value).or(() -> year(value)).orElse(null));
             } else {
@@ -237,14 +304,17 @@ public class WikiProposer {
             linkTracks((String) record.get("catalogueNumber"), tracks);
         }
         put(record, "tracks", tracks);
-        proposal.add(group, "recordings", record);
-        targets.put(page.title(), "wiki:" + page.title());
 
         final List<Map<String, Object>> images = new ArrayList<>();
         final String rest = markdown(proposal, page, spexPaths, images).replaceAll("(?s)## Spårlista.*?(?=\\n## |\\z)", "").strip();
 
         if (rest.length() > 200) {
             put(record, "description", Optional.ofNullable((String) record.get("description")).map(d -> d + "\n\n").orElse("") + rest);
+        }
+        addRecord(group.key(), group.match(), record);
+        // The record is Spexify's: its old address leads to its spex page, where the records are shown
+        if (record.get("spexId") != null) {
+            targets.put(page.title(), "path:/spex/" + record.get("spexId"));
         }
     }
 
@@ -319,7 +389,7 @@ public class WikiProposer {
     }
 
     /** The register's records the wiki has no page for, with their tracks. */
-    private void registerRecords(final Proposal.Builder proposal) {
+    private void registerRecords() {
         for (final Map.Entry<String, List<Entry>> record : Objects.requireNonNull(register).records().entrySet()) {
             if (registerRecords.contains(SongRegister.catalogueKey(record.getKey()))) {
                 continue;
@@ -329,7 +399,6 @@ public class WikiProposer {
                     .sorted(java.util.Comparator.comparing((Entry e) -> e.track() == null ? Integer.MAX_VALUE : e.track())).toList();
             final String catalogue = record.getKey().toUpperCase(Locale.ROOT).replaceFirst("^([A-ZÅÄÖ]+)[-\\s]*", "$1 ");
             final String title = rows.stream().map(Entry::recordTitle).filter(t -> !t.isBlank()).findFirst().orElse(catalogue);
-            final Group group = proposal.group("Låtregistret: " + catalogue, match("exact", 1, "a record of the song register the wiki has no page for"));
             final Map<String, Object> recording = of("sourceKey", "register:" + SongRegister.catalogueKey(record.getKey()),
                     "catalogueNumber", catalogue, "title", title);
             final Set<String> folders = new LinkedHashSet<>();
@@ -346,15 +415,17 @@ public class WikiProposer {
             }
             recording.put("_source", "song register, " + rows.getFirst().sheet());
             put(recording, "tracks", tracks);
-            proposal.add(group, "recordings", recording);
+            addRecord("Låtregistret: " + catalogue, match("exact", 1, "a record of the song register the wiki has no page for"), recording);
         }
     }
 
     /**
-     * The spex books (Chalmersspex I, II …) as recordings of the medium Spexbok, their numbers as the tracks, in the
-     * order of the spex; a number with only its words in the book is noted.
+     * The spex books (Chalmersspex I, II …) as books of Spexarkivet (its spec, 4.7): documents of the kind Spexbok, their
+     * songs the spex' numbers in the order of the spex; a song the book has only the words of is marked text only. A
+     * scan of the book, which the archive's own proposal brings as a document of its own, is merged into it by an editor.
      */
-    private void spexBooks(final Proposal.Builder proposal) {
+    private void spexBooks() {
+        final Proposal.Builder proposal = Objects.requireNonNull(books);
         final Map<Integer, List<Entry>> books = new java.util.TreeMap<>();
 
         Objects.requireNonNull(register).entries().stream().filter(e -> e.book() != null)
@@ -362,22 +433,20 @@ public class WikiProposer {
         for (final Map.Entry<Integer, List<Entry>> book : books.entrySet()) {
             final String roman = roman(book.getKey());
             final Group group = proposal.group("Spexbok " + roman, match("exact", 1, "a spex book of the song register"));
-            final List<Map<String, Object>> tracks = new ArrayList<>();
+            final List<Map<String, Object>> songs = new ArrayList<>();
 
             book.getValue().stream()
                     .sorted(java.util.Comparator.comparing((Entry e) -> e.year() == null ? 0 : e.year())
                             .thenComparing(e -> e.position() == null ? 0 : e.position()))
                     .forEach(row -> {
-                        final Map<String, Object> track = of("title", row.title());
+                        final Map<String, Object> song = of("title", row.title(), "textOnly", row.textOnly());
 
-                        linkNumber(track, row);
-                        if (row.textOnly()) {
-                            track.put("_textOnly", true);
-                        }
-                        tracks.add(track);
+                        linkNumber(song, row);
+                        songs.add(song);
                     });
-            proposal.add(group, "recordings", of("sourceKey", "register:spexbok:" + book.getKey(), "catalogueNumber", "Spexbok " + roman,
-                    "title", "Chalmersspex " + roman, "medium", "Spexbok", "tracks", tracks));
+            proposal.add(group, "documents", of("sourceKey", "register:spexbok:" + book.getKey(), "title", "Chalmersspex " + roman, "kind", "Spexbok",
+                    "volume", book.getKey(), "songs", songs,
+                    "_note", "From the song register; merge it with the scan of the book from the archive, if there is one"));
         }
     }
 
