@@ -204,7 +204,7 @@ class PipelineTest {
         assertThat(proposal.groups()).filteredOn(g -> g.key().equals("3. Sångböcker")).singleElement()
                 .satisfies(g -> assertThat(g.skip()).isNull())
                 .satisfies(g -> assertThat(g.records().get("documents")).singleElement()
-                        .satisfies(d -> assertThat(d).doesNotContainKey("spexId").containsEntry("kind", "Spexbok").containsEntry("title", "Sånghäfte_2001")));
+                        .satisfies(d -> assertThat(d).doesNotContainKey("spexId").containsEntry("kind", "Sångbok").containsEntry("title", "Sånghäfte_2001")));
         // Two versions of one synopsis of a spex never staged
         assertThat(proposal.groups()).filteredOn(g -> g.key().equals("1. Synopsis/Ansgar")).singleElement()
                 .satisfies(g -> assertThat(g.records().get("documents")).singleElement().satisfies(d -> assertThat(d).containsEntry("title", "Ansgar")))
@@ -226,24 +226,36 @@ class PipelineTest {
                         |2||Finalen
                         |}"""))));
 
-        final Proposal proposal = wiki.propose();
-        final Map<String, Object> record = proposal.groups().stream().flatMap(g -> g.records().getOrDefault("recordings", List.of()).stream())
-                .filter(r -> "wiki:Montgomery - CLP 019".equals(r.get("sourceKey"))).findFirst().orElseThrow();
+        final WikiProposer.Proposals proposals = wiki.proposeAll();
+        // Records are Spexify's: albums of its discography, their tracks waiting for audio and linked to numbers
+        final Proposal spexify = proposals.spexify();
+        final Map<String, Object> track = spexify.groups().stream().flatMap(g -> g.records().getOrDefault("tracks", List.of()).stream())
+                .filter(r -> "wiki:Montgomery - CLP 019/1".equals(r.get("sourceKey"))).findFirst().orElseThrow();
 
-        assertThat(record.get("tracks")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST).first()
-                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
-                .containsEntry("numberId", "ref:spexipedia:archive:1987 Montgomery/Musik/1");
-        assertThat(keys(proposal, "recordings")).contains("register:cep1", "register:spexbok:6");
-        assertThat(proposal.groups()).filteredOn(g -> g.key().equals("Spexbok VI")).singleElement()
-                .satisfies(g -> assertThat(g.records().get("recordings").getFirst()).containsEntry("medium", "Spexbok")
-                        .containsEntry("title", "Chalmersspex VI"));
+        assertThat(spexify.app()).isEqualTo("spexify");
+        assertThat(track).containsEntry("albumSourceKey", "wiki:Montgomery - CLP 019").containsEntry("trackNumber", 1)
+                .containsEntry("numberId", "ref:spexipedia:archive:1987 Montgomery/Musik/1").doesNotContainKey("file");
+        assertThat(keys(spexify, "albums")).contains("wiki:Montgomery - CLP 019", "register:cep1").doesNotContain("register:spexbok:6");
+        assertThat(spexify.groups().stream().flatMap(g -> g.records().getOrDefault("albums", List.of()).stream())
+                .filter(r -> "wiki:Montgomery - CLP 019".equals(r.get("sourceKey"))).findFirst().orElseThrow())
+                .containsEntry("catalogueNumber", "CLP 019").containsEntry("kind", "skiva");
+        // Spexipedia keeps no records or books
+        assertThat(proposals.spexipedia().lists()).doesNotContain("recordings", "books");
+        // A spex book is printed, not a recording: a book of Spexarkivet, its songs the numbers
+        final Proposal archive = proposals.archive();
+
+        assertThat(archive.app()).isEqualTo("archive");
+        assertThat(keys(archive, "documents")).contains("register:spexbok:6");
+        assertThat(archive.groups()).filteredOn(g -> g.key().equals("Spexbok VI")).singleElement()
+                .satisfies(g -> assertThat(g.records().get("documents").getFirst()).containsEntry("title", "Chalmersspex VI")
+                        .containsEntry("volume", 6).containsEntry("kind", "Spexbok").containsKey("songs").doesNotContainKey("medium"));
     }
 
     @Test
     void spexipediaGetsTheSpreadsheetsAndImages() throws Exception {
         final Proposal proposal = spexipedia.propose();
 
-        assertThat(record(proposal, "pages", 0)).containsEntry("spexId", SPEX).containsEntry("generation", "Nya spexet")
+        assertThat(record(proposal, "pages", 0)).containsEntry("spexId", SPEX).doesNotContainKey("generation")
                 .containsEntry("shortDescription", "Ett spex om en general").containsKey("poster");
         assertThat(keys(proposal, "numbers")).containsExactly("archive:1987 Montgomery/Musik/1", "archive:1987 Montgomery/Musik/2");
         assertThat(record(proposal, "numbers", 0)).containsEntry("kind", "sång").containsEntry("originalTitle", "Yesterday")

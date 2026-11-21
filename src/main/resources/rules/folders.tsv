@@ -52,7 +52,7 @@
 **/0. Väntar på granskning/**	skip			waiting for review
 0. Allt samlat/Spexlåtregister.xlsx	spexipedia.register			the song register: the record and track, and the spex book, of each number (Skivor, Spexbok)
 0. Allt samlat/**	skip			copies of what the spex folders hold
-3. Sångböcker/**	archive.document	Spexbok	none	songbooks of FGV, not of one spex
+3. Sångböcker/**	archive.document	Sångbok	none	songbooks of FGV, not of one spex
 50års Jubileum/**	archive.document	Övrigt	none	the 50th jubilee, not of one spex
 Att göra.pdf	skip
 

@@ -22,8 +22,12 @@ report                        what the proposals hold; archive files no rule pla
 ```
 
 Proposals: `spexipedia` (spex pages, characters, scenes, numbers from the archive), `spexipedia-wiki` (articles,
-categories, recordings, facts and redirects from the old wiki), `archive` (documents and arrangements), `spexify`
-(albums and tracks), `spexflix` (videos and collections), `spexgram` (albums and photos).
+categories, facts and redirects from the old wiki), `archive` (documents and arrangements), `archive-wiki` (the spex
+books of the song register, with their songs), `spexify` (albums and tracks of the archive's audio), `spexify-wiki`
+(the discography: the wiki's record pages and the song register's records, as albums whose tracks wait for their
+audio), `spexflix` (videos and collections), `spexgram` (albums and photos). Each record goes to its master only
+(`fgv-infra-deploy` `docs/data-ownership.md`): records are Spexify's, books Spexarkivet's. A record or a spex book that
+also has audio or a scan in the archive arrives twice, marked `_note` in the proposal, for an editor to merge.
 
 Order: Spexipedia's base data comes from Spexregister first (Spexipedia's own sync). Then apply `spexipedia` and
 `spexipedia-wiki`; the other proposals refer to Spexipedia's numbers as `ref:spexipedia:<source key>`, and their
