@@ -91,3 +91,22 @@ tracks to numbers, and adds to `spexipedia-wiki` the records the wiki has no pag
 
 `./gradlew test`. `WikiLiveTest` proposes from the real wiki when asked:
 `WIKI_LIVE_WORK=<folder> SPEX_FOLDERS=<file of "<year> <title>" lines> ./gradlew test --tests '*WikiLiveTest'`.
+
+## When the migration is done
+
+Disable the client `fgv-content-migration` in Keycloak: in the admin console under *Clients → fgv-content-migration*,
+turn *Enabled* off, or run in `fgv-infra-deploy`:
+
+```shell
+. ./.env
+kcadm() { docker compose exec -T keycloak-server /opt/keycloak/bin/kcadm.sh "$@"; }
+kcadm config credentials --server http://localhost:8080/auth --realm master \
+  --user "$KEYCLOAK_ADMIN" --password "$(cat secrets/KEYCLOAK_ADMIN_PASSWORD)"
+id=$(kcadm get clients -r "$KEYCLOAK_REALM" -q clientId=fgv-content-migration --fields id --format csv --noquotes | tr -d '\r')
+kcadm update "clients/$id" -r "$KEYCLOAK_REALM" -s enabled=false
+```
+
+The client may write through the import API of five applications and read Spexipedia's change feed, and nothing needs
+it once the content is in. Remove its secret from `bin/migrate.env` as well. To run a step again later, enable the
+client first.
+

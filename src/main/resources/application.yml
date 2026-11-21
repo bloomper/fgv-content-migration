@@ -15,7 +15,7 @@ migration:
   # The applications' APIs: GraphQL at <url>/api/graphql, import files at <url>/api/import/files/<sha256>
   apps:
     spexipedia: ${SPEXIPEDIA_API_URL:https://api.spexipedia.fgv.local.nu:8443}
-    archive: ${ARCHIVE_API_URL:https://api.arkiv.fgv.local.nu:8443}
+    archive: ${ARCHIVE_API_URL:https://api.archive.fgv.local.nu:8443}
     spexify: ${SPEXIFY_API_URL:https://api.spexify.fgv.local.nu:8443}
     spexflix: ${SPEXFLIX_API_URL:https://api.spexflix.fgv.local.nu:8443}
     spexgram: ${SPEXGRAM_API_URL:https://api.spexgram.fgv.local.nu:8443}
