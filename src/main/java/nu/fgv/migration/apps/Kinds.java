@@ -34,9 +34,9 @@ public class Kinds {
 
     private static final Map<String, String[]> QUERIES = Map.of(
             "spexipedia.poster", new String[]{"spexipedia", ""},
-            "spexipedia.scenography", new String[]{"spexipedia", "{ kinds(type: IMAGE, use: SCENOGRAPHY) { nameSv nameEn aliases } }"},
+            "spexipedia.scenography", new String[]{"spexipedia", "{ kinds(type: IMAGE, use: SECTION, sectionId: \"01900000-0000-7000-8000-000000000703\") { nameSv nameEn aliases } }"},
             "spexipedia.characterImage", new String[]{"spexipedia", "{ kinds(type: IMAGE, use: CHARACTER) { nameSv nameEn aliases } }"},
-            "spexipedia.pageImage", new String[]{"spexipedia", "{ kinds(type: IMAGE, use: PAGE) { nameSv nameEn aliases } }"},
+            "spexipedia.pageImage", new String[]{"spexipedia", "{ kinds(type: IMAGE, use: SECTION, sectionId: \"01900000-0000-7000-8000-000000000711\") { nameSv nameEn aliases } }"},
             "archive.document", new String[]{"archive", "{ documentKinds { nameSv nameEn aliases } }"},
             "spexify.album", new String[]{"spexify", "{ albumKinds { nameSv nameEn aliases } }"},
             "spexflix.video", new String[]{"spexflix", "{ videoKinds { nameSv nameEn aliases } }"},
