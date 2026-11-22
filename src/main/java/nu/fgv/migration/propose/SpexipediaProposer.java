@@ -33,6 +33,11 @@ import static nu.fgv.migration.propose.Records.put;
 @Component
 public class SpexipediaProposer {
 
+    /** Spexipedia's default image sections and the vest, by name. */
+    static final String SCENOGRAPHY = "Scenografi";
+    static final String OTHER_IMAGES = "Övriga bilder";
+    static final String VEST = "Spexvästen";
+
     static final Set<String> TARGETS = Set.of("spexipedia.information", "spexipedia.characters", "spexipedia.scenes",
             "spexipedia.numbers", "spexipedia.poster", "spexipedia.rebus", "spexipedia.rebusSolution", "spexipedia.vest",
             "spexipedia.scenography", "spexipedia.pageImage", "spexipedia.characterImage", "spexipedia.synopsis");
@@ -130,10 +135,12 @@ public class SpexipediaProposer {
                 } else if (key != null) {
                     proposal.unplaced(path, "a second " + key + "; the page has one");
                 } else {
-                    final String section = placed.placement().is("spexipedia.vest") ? "VEST"
-                            : placed.placement().is("spexipedia.scenography") ? "SCENOGRAPHY" : "OTHER";
+                    // Sections are data in Spexipedia (its spec, 4.2): the image sections and the vest by the names of its
+                    // default section kinds, which their aliases also match
+                    final boolean vest = placed.placement().is("spexipedia.vest");
+                    final String section = vest ? VEST : placed.placement().is("spexipedia.scenography") ? SCENOGRAPHY : OTHER_IMAGES;
 
-                    images.add(of("section", section, "kind", "VEST".equals(section) ? null : placed.kind(), "file", ref));
+                    images.add(of("section", section, "kind", vest ? null : placed.kind(), "file", ref));
                 }
             }
         }

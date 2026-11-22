@@ -87,7 +87,7 @@ class PipelineTest {
                 return json.valueToTree(Map.of("importBatch", Map.of("items", items)));
             }
 
-            final String kinds = query.contains("SCENOGRAPHY") ? "Fond" : query.contains("CHARACTER") ? "Skiss:skisser"
+            final String kinds = query.contains("000000000703") ? "Fond" : query.contains("CHARACTER") ? "Skiss:skisser"
                     : query.contains("videoKinds") ? "Föreställning,Buskföreställning:busk" : query.contains("documentKinds") ? "Manus,Program,Synopsis"
                     : app.equals("spexify") ? "Föreställning,Studio:internskiva" : "Föreställning,Repetition:rephelg,Övrigt";
             final List<Map<String, Object>> list = new ArrayList<>();
