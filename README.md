@@ -4,7 +4,8 @@ The one-time migration of FGV's file archive and the old MediaWiki (`spexipedia.
 Spexarkivet, Spexify, Spexflix and Spexgram. Design: `fgv-spexipedia-spec/docs/content-import.md`, section 6.
 Everything goes through each application's **import API** as the service account `fgv-content-migration`
 (`IMPORT` on the five clients, `SYNC` on Spexipedia), so no tool here knows an application's tables. Spexregister
-and Nyuppsättning migrate on their own; the Subsonic library stays in `fgv-spexify-migration`.
+and Nyuppsättning migrate on their own (`spexregister-migration` takes the archive's *Poster i Spexet* sheets and *played
+by*); the Subsonic library stays in `fgv-spexify-migration`.
 
 Archive this repo when the migration is done.
 
@@ -29,9 +30,9 @@ audio), `spexflix` (videos and collections), `spexgram` (albums and photos). Eac
 (`fgv-infra-deploy` `docs/data-ownership.md`): records are Spexify's, books Spexarkivet's. A record or a spex book that
 also has audio or a scan in the archive arrives twice, marked `_note` in the proposal, for an editor to merge.
 
-Order: Spexipedia's base data comes from Spexregister first (Spexipedia's own sync). Then apply `spexipedia` and
-`spexipedia-wiki`; the other proposals refer to Spexipedia's numbers as `ref:spexipedia:<source key>`, and their
-records that refer to a number not yet applied wait (`WAITING`) until it is. Every step can be run again: source keys
+Order: Spexipedia starts with its base data (spex, revivals, categories, tasks, with fixed ids), so nothing is
+migrated for it. Apply `spexipedia` and `spexipedia-wiki` first; the other proposals refer to Spexipedia's numbers as
+`ref:spexipedia:<source key>`, and their records that refer to a number not yet applied wait (`WAITING`) until it is. Every step can be run again: source keys
 make the applications update what they made, and leave alone what an editor has changed (`KEPT`).
 
 ## Reading a proposal
