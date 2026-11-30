@@ -80,6 +80,24 @@ On the archive server, which has Docker but no Java: `./gradlew bootJar`, copy t
 `build/libs/`) there, fill in `bin/migrate.env` from `bin/migrate.env.example`, and run `bin/migrate.sh inventory`,
 `bin/migrate.sh propose all`, … The first inventory hashes 283 GB; later ones reuse the hashes of unchanged files.
 
+Against staging, where Cloudflare Access is in front of every hostname: run `bin/migrate.sh` on the staging server,
+with the archive mounted there (a FUSE mount such as sshfs needs `-o allow_other` for Docker to read it):
+
+```
+DOCKER_NETWORK=fgv-staging ARCHIVE_HOST_PATH=/mnt/archive bin/migrate.sh try spexipedia
+```
+
+In `bin/migrate.env`, point the URLs at the containers, and use the staging client's secret:
+
+```
+KEYCLOAK_TOKEN_URL=http://keycloak-server:8080/auth/realms/fgv/protocol/openid-connect/token
+SPEXIPEDIA_API_URL=http://spexipedia-api:8080
+ARCHIVE_API_URL=http://archive-api:8080
+SPEXIFY_API_URL=http://spexify-api:8080
+SPEXFLIX_API_URL=http://spexflix-api:8080
+SPEXGRAM_API_URL=http://spexgram-api:8080
+```
+
 Not migrated: the committees' working files in `Allmänt` (but for make-up, tours, technique, press cuttings,
 testaments, records and the spex book, wherever they are kept), `2. Osorterat／Inskickat` (the report lists it for an
 editor to look through), Gyckeljouren, the doodles and Karaoke. Documents of FGV's own, of no spex (rule spex mode

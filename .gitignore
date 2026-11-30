@@ -22,6 +22,11 @@ TODO.txt
 bin/
 !**/src/main/**/bin/
 !**/src/test/**/bin/
+# The root bin/ holds scripts: only these are tracked, so migrate.env (secrets) and IDE output stay out
+!/bin/
+/bin/*
+!/bin/migrate.sh
+!/bin/migrate.env.example
 
 ### IntelliJ IDEA ###
 .idea
