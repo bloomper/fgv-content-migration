@@ -58,8 +58,8 @@ Att göra.pdf	skip
 
 # Spexipedia: the spex page
 <spex>/Allmänt/Information - *.xlsx	spexipedia.information
-<spex>/Allmänt/**/Danser*/**	spexflix.video	Bakom kulisserna		the dances, and how to dance them
-<spex>/Allmänt/Dansinstruktioner/**	spexflix.video	Bakom kulisserna
+<spex>/Allmänt/**/Danser*/**	spexflix.video+spexgram.album	Bakom kulisserna		the dances, and how to dance them: videos to Spexflix, pictures of the instructions to Spexgram
+<spex>/Allmänt/Dansinstruktioner/**	spexflix.video+spexgram.album	Bakom kulisserna
 <spex>/Allmänt/Bandet*/Arrangemang/**	archive.arrangement	Bandet
 <spex>/Allmänt/Bandet*/**	spexify.album+spexflix.video+archive.document:document,spreadsheet,text	Övrigt		the band's recordings, restarts and curtain calls
 <spex>/Allmänt/Trycksaker/**	archive.document	Trycksak
@@ -106,7 +106,7 @@ Att göra.pdf	skip
 <spex>/Musik/Översikt/**	skip
 <spex>/Affisch/Primär Affisch/*.pdf	archive.document	Trycksak		the poster as a print file; its image is the spex page's
 <spex>/Affisch/Primär Affisch/*.psd	archive.document	Trycksak
-<spex>/Affisch/Övrigt/**	archive.document:document,print	Trycksak		the original print files of the poster; pictures of it are left out
+<spex>/Affisch/Övrigt/**	archive.document	Trycksak		the poster's original print files, drafts and pictures
 <spex>/Affisch/Primär Affisch/*	spexipedia.poster
 <spex>/Affisch/**	skip			drafts and print files of the poster
 <spex>/Rebus/Primär Lösning/*	spexipedia.rebusSolution
@@ -126,8 +126,8 @@ Att göra.pdf	skip
 1. Synopsis/*	archive.document+spexipedia.synopsis	Synopsis	name
 1. Synopsis/**	archive.document	Synopsis	none	synopses of spex never staged: FGV's own documents
 <spex>/Manus/Primär Manus/*	archive.document	Manus
-<spex>/Manus/Övrigt/**	archive.document:document,text	Manus		drafts, extracts and background texts; pictures are left out
-<spex>/Manus/**	skip
+<spex>/Manus/Övrigt/**	archive.document:document,text,image	Manus		drafts, extracts, background texts and the pictures that belong to them
+<spex>/Manus/**	archive.document:document,text,image	Manus		a revival's script, the "Så satt vi där igen" texts, the short descriptions
 <spex>/Program/Primär Program/*	archive.document	Program
 <spex>/Program/Övrigt/*.pdf	archive.document	Program
 <spex>/Program/Övrigt/Program och redigeringsfiler/**	skip			editing files of the programme
@@ -140,14 +140,14 @@ Att göra.pdf	skip
 <spex>/Musik/Ljudinspelning/Primär */*	spexify.album	Föreställning
 <spex>/Musik/Ljudinspelning/**	spexify.album	{folder}|Övrigt
 <spex>/Musik/Skivomslag/**	spexify.cover+archive.document:document,print	Skiva
-<spex>/Musik/Övrigt/**	spexify.album+archive.arrangement:document	{folder}|Övrigt
+<spex>/Musik/Övrigt/**	spexify.album+archive.arrangement:document,spreadsheet,text	{folder}|Övrigt
 
 # Spexflix
 <spex>/Videoinspelning/Nyuppsättning/**	spexflix.video	Föreställning	revival
 <spex>/Videoinspelning/{kind}/**	spexflix.video	{kind}|Övrigt
 
 # A revival's material: by type of file in the targets below (each proposal takes what it can show)
-<spex>/Nyuppsättning/**	spexgram.album+spexify.album	{folder}|Övrigt	revival
+<spex>/Nyuppsättning/**	spexgram.album+spexify.album+archive.document:document,spreadsheet,text,print	{folder}|Övrigt	revival
 
 # Spexgram
 <spex>/Bilder/Primär Bilder/**	spexgram.album	Föreställning

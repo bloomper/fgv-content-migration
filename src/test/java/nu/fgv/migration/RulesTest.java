@@ -54,11 +54,11 @@ class RulesTest {
 
     @Test
     void placesWhatTheCoverageReviewFound() {
-        assertThat(target("2018 Ada Lovelace/Affisch/Övrigt/Affisch Original 2018.pdf")).isEqualTo("archive.document:document,print");
-        assertThat(target("1979 Nero/Affisch/Övrigt/1979 Nero.psd")).isEqualTo("archive.document:document,print");
-        assertThat(target("2018 Ada Lovelace/Affisch/Övrigt/Utkast.jpg")).isEqualTo("archive.document:document,print");
+        assertThat(target("2018 Ada Lovelace/Affisch/Övrigt/Affisch Original 2018.pdf")).isEqualTo("archive.document");
+        assertThat(target("1979 Nero/Affisch/Övrigt/1979 Nero.psd")).isEqualTo("archive.document");
+        assertThat(target("2018 Ada Lovelace/Affisch/Övrigt/Utkast.jpg")).isEqualTo("archive.document");
         assertThat(target("2026 Abraham Lincoln/Affisch/Primär Affisch/Affisch.pdf")).isEqualTo("archive.document");
-        assertThat(target("2017 Michelangelo/Manus/Övrigt/Texter/Manussammanfattning.docx")).isEqualTo("archive.document:document,text");
+        assertThat(target("2017 Michelangelo/Manus/Övrigt/Texter/Manussammanfattning.docx")).isEqualTo("archive.document:document,text,image");
         assertThat(target("2018 Geronimo/Allmänt/Författare/Manusutdrag.docx")).isEqualTo("archive.document:document,text");
         assertThat(target("2017 Michelangelo/Allmänt/PR/flyer.pdf")).isEqualTo("archive.document");
         assertThat(target("2012 Bröderna Lumière/Allmänt/PR/Grafik/Karaktarsskisser/Edison.psd")).isEqualTo("archive.document");
@@ -73,6 +73,11 @@ class RulesTest {
         assertThat(target("2018 Ada Lovelace/Program/Övrigt/Program och redigeringsfiler/Logga.jpg")).isEqualTo("skip");
         assertThat(target("2007 Frankenstein/Karaktärer/Skisser/Övrigt/Otto.psd")).isEqualTo("archive.document");
         assertThat(target("2012 Bröderna Lumière/Bilder/Övrigt/Presentationsbilder/Anne-Marie.psd")).isEqualTo("archive.document");
+        assertThat(target("1995 Snorre/Nyuppsättning/Sånghäftet.pdf")).isEqualTo("spexgram.album+spexify.album+archive.document:document,spreadsheet,text,print");
+        assertThat(target("1995 Snorre/Musik/Övrigt/Snorrelåtar.xlsx")).isEqualTo("spexify.album+archive.arrangement:document,spreadsheet,text");
+        assertThat(target("1995 Snorre/Allmänt/Dansinstruktioner/Final final instruktioner .JPG")).isEqualTo("spexflix.video+spexgram.album");
+        assertThat(target("1965 Sven Duva/Manus/Nyuppsättning/Primär Nyuppsättning/Sven Duva manus - nyuppsättning 1993.pdf")).isEqualTo("archive.document:document,text,image");
+        assertThat(target("2025 Ask Och Embla/Manus/Spexbeskrivning/25-ord/Kort text.txt")).isEqualTo("archive.document:document,text,image");
         // Still left out: the committees' own papers
         assertThat(target("2013 Bellman/Allmänt/Direction 2013/PR-chef 2013/Brev.doc")).isEqualTo("skip");
         assertThat(target("1995 Snorre/Allmänt/Administration/Ekonomi/Fakturor/Yoin.pdf")).isEqualTo("skip");
