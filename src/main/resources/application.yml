@@ -32,3 +32,5 @@ logging:
   level:
     root: warn
     nu.fgv.migration: info
+    # Reading the first page of scanned books: old or sloppy PDFs warn about their object numbers and fonts, harmlessly
+    org.apache.pdfbox: error

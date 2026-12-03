@@ -74,12 +74,27 @@ Att göra.pdf	skip
 <spex>/Allmänt/Kalendarium*/**	archive.document	Kalendarium
 <spex>/Allmänt/Kalendarium*	archive.document	Kalendarium
 <spex>/Allmänt/Karaktärsbeskrivningar*	archive.document	Rollista
+# Found by reviewing what coverage left out: the committees' PR material, writers' texts, the ensemble's music and photos
+<spex>/Allmänt/**/Infomail*/**	archive.document	Infomail		newsletters to the ensemble
+<spex>/Allmänt/PR och direction/Använd INTE/**	skip			marked as not to be used
+<spex>/Allmänt/PR och direction/**	archive.document	Trycksak
+<spex>/Allmänt/PR/Grafik/**	archive.document	Trycksak
+<spex>/Allmänt/PR/Årets västar/**	spexgram.album	{folder}|Övrigt
+<spex>/Allmänt/PR/Karaktärsbilder/**	spexgram.album	{folder}|Övrigt
+<spex>/Allmänt/PR/*	archive.document	Trycksak		PR material kept loose in the PR folder
+<spex>/Allmänt/Författare/**	archive.document:document,text	Manus		the writers' extracts and descriptions
+<spex>/Allmänt/**/Sångrep*/**	archive.document	Sångrep
+<spex>/Allmänt/Ensemblen*/Musik*/**	archive.arrangement	Arrangemang
+<spex>/Allmänt/Ensemblen*/Bilder*/**	spexgram.album	{folder}|Övrigt
+<spex>/Allmänt/**/Fredagskalas*/**	spexgram.album	{folder}|Övrigt
 <spex>/Allmänt/**	skip			the committees' working files: budgets, invoices, contacts, sponsor letters, work in progress
 <spex>/Karaktärer/Karaktärsbeskrivningar/Primär */*.xlsx	spexipedia.characters
 <spex>/Karaktärer/Karaktärsbeskrivningar/Primär */*.xlsx~	skip			Excel's lock files
 <spex>/Karaktärer/Karaktärsbeskrivningar/**	archive.document:document,text	Rollista		the cast lists of the old programmes, and drafts of the descriptions
 <spex>/Karaktärer/*.docx	archive.document	Rollista
 <spex>/Karaktärer/*.pdf	archive.document	Rollista
+<spex>/Karaktärer/**/*.pdf	archive.document	Skiss		sketches as print files: no character image takes them
+<spex>/Karaktärer/**/*.psd	archive.document	Skiss
 <spex>/Karaktärer/{kind}/Primär */*	spexipedia.characterImage	{kind}
 <spex>/Karaktärer/Övrigt/Karaktärsskisser/*	spexipedia.characterImage	Skiss
 <spex>/Karaktärer/{kind}/**	spexipedia.characterImage	{kind}
@@ -89,6 +104,9 @@ Att göra.pdf	skip
 <spex>/Manus/Scener/*.xlsx	spexipedia.scenes
 <spex>/Musik/Översikt/Primär */*.xlsx	spexipedia.numbers
 <spex>/Musik/Översikt/**	skip
+<spex>/Affisch/Primär Affisch/*.pdf	archive.document	Trycksak		the poster as a print file; its image is the spex page's
+<spex>/Affisch/Primär Affisch/*.psd	archive.document	Trycksak
+<spex>/Affisch/Övrigt/**	archive.document:document,print	Trycksak		the original print files of the poster; pictures of it are left out
 <spex>/Affisch/Primär Affisch/*	spexipedia.poster
 <spex>/Affisch/**	skip			drafts and print files of the poster
 <spex>/Rebus/Primär Lösning/*	spexipedia.rebusSolution
@@ -98,6 +116,8 @@ Att göra.pdf	skip
 <spex>/Väst/Docka/**	spexipedia.vest
 <spex>/Väst/Person/**	spexgram.album	Övrigt
 <spex>/Väst/**	spexgram.album	Övrigt
+<spex>/Bilder/**/*.pdf	archive.document	Övrigt		print files and drafts that no image target takes
+<spex>/Bilder/**/*.psd	archive.document	Övrigt
 <spex>/Bilder/{kind:Fond|Scen|Rekvisita}/**	spexipedia.scenography	{kind}
 
 # Spexarkivet: documents and arrangements; synopses also give the spex page its synopsis text
@@ -106,10 +126,12 @@ Att göra.pdf	skip
 1. Synopsis/*	archive.document+spexipedia.synopsis	Synopsis	name
 1. Synopsis/**	archive.document	Synopsis	none	synopses of spex never staged: FGV's own documents
 <spex>/Manus/Primär Manus/*	archive.document	Manus
-<spex>/Manus/Övrigt/*.pdf	archive.document	Manus
+<spex>/Manus/Övrigt/**	archive.document:document,text	Manus		drafts, extracts and background texts; pictures are left out
 <spex>/Manus/**	skip
 <spex>/Program/Primär Program/*	archive.document	Program
 <spex>/Program/Övrigt/*.pdf	archive.document	Program
+<spex>/Program/Övrigt/Program och redigeringsfiler/**	skip			editing files of the programme
+<spex>/Program/Övrigt/**	spexgram.album	{folder}|Övrigt		photos for the programme
 <spex>/Program/**	skip			pictures and editing files of the programme
 <spex>/Musik/Arrangemang/**	archive.arrangement	Arrangemang
 <spex>/Musik/{kind:Midi|Notfil|Biss|Triss}/**	archive.arrangement	{kind}

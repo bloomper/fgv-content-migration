@@ -33,7 +33,15 @@ also has audio or a scan in the archive arrives twice, marked `_note` in the pro
 Order: Spexipedia starts with its base data (spex, revivals, categories, tasks, with fixed ids), so nothing is
 migrated for it. Apply `spexipedia` and `spexipedia-wiki` first; the other proposals refer to Spexipedia's numbers as
 `ref:spexipedia:<source key>`, and their records that refer to a number not yet applied wait (`WAITING`) until it is. Every step can be run again: source keys
-make the applications update what they made, and leave alone what an editor has changed (`KEPT`).
+make the applications update what they made, and leave alone what an editor has changed (`KEPT`). A record whose
+content is the same as last time is `UNCHANGED` and is not applied again, so a number's credits are resolved against
+Spexregister's spexare **when the number is first imported**, and not by a later run. Run `spexregister-migration`
+(without the archive's sheets) before `apply spexipedia`, so that the spexare exist; its *played by* step needs the
+characters this migration makes, and runs afterwards. A credit that is only an initial is never looked up and stays
+unresolved, for editors.
+
+Kinds are read from the applications' APIs: the service account needs `IMPORT` on Spexipedia, Spexarkivet, Spexify,
+Spexflix and Spexgram, and Spexify and Spexflix let `IMPORT` read their kinds (they once asked for `USER`).
 
 ## Reading a proposal
 
@@ -70,7 +78,8 @@ not take that type of file, and no rule. It needs only the inventory.
 
 ## Running
 
-Locally, against the local stack (`fgv-infra-deploy`), with the archive mounted (e.g. `sshfs fgv-archive:/tank/import/fgv/archive /archive -o ro`):
+Locally, against the local stack (`fgv-infra-deploy`), with the archive mounted (e.g. `sshfs fgv-archive:/tank/import/fgv/archive /archive -o ro`; on a Mac the root volume
+is read-only, so mount it in your home folder instead, e.g. `~/mnt/archive`):
 
 ```
 KEYCLOAK_CLIENT_SECRET=… ARCHIVE_ROOT=/archive ./gradlew bootRun --args='inventory'

@@ -53,6 +53,32 @@ class RulesTest {
     }
 
     @Test
+    void placesWhatTheCoverageReviewFound() {
+        assertThat(target("2018 Ada Lovelace/Affisch/Övrigt/Affisch Original 2018.pdf")).isEqualTo("archive.document:document,print");
+        assertThat(target("1979 Nero/Affisch/Övrigt/1979 Nero.psd")).isEqualTo("archive.document:document,print");
+        assertThat(target("2018 Ada Lovelace/Affisch/Övrigt/Utkast.jpg")).isEqualTo("archive.document:document,print");
+        assertThat(target("2026 Abraham Lincoln/Affisch/Primär Affisch/Affisch.pdf")).isEqualTo("archive.document");
+        assertThat(target("2017 Michelangelo/Manus/Övrigt/Texter/Manussammanfattning.docx")).isEqualTo("archive.document:document,text");
+        assertThat(target("2018 Geronimo/Allmänt/Författare/Manusutdrag.docx")).isEqualTo("archive.document:document,text");
+        assertThat(target("2017 Michelangelo/Allmänt/PR/flyer.pdf")).isEqualTo("archive.document");
+        assertThat(target("2012 Bröderna Lumière/Allmänt/PR/Grafik/Karaktarsskisser/Edison.psd")).isEqualTo("archive.document");
+        assertThat(target("2020 Carl Von Linn/Allmänt/PR och direction/Poster_spex.png")).isEqualTo("archive.document");
+        assertThat(target("2020 Carl Von Linn/Allmänt/PR och direction/Använd INTE/Plansch.pdf")).isEqualTo("skip");
+        assertThat(target("2016 Al Capone/Allmänt/PR/Årets västar/Lovisa.png")).isEqualTo("spexgram.album");
+        assertThat(target("2025 Ask Och Embla/Allmänt/Allmänt 2025/Infomail 2025/Infomail_28.pdf")).isEqualTo("archive.document");
+        assertThat(target("2025 Ask Och Embla/Allmänt/Allmänt 2025/Sångrep 2025/Finska Halvan.pdf")).isEqualTo("archive.document");
+        assertThat(target("2025 Ask Och Embla/Allmänt/Ensemblen 2025/Musik 2025/Låtar/Ritualkval.pdf")).isEqualTo("archive.arrangement");
+        assertThat(target("2025 Ask Och Embla/Allmänt/Ensemblen 2025/Bilder 2025/Repveckan/IMG_1.jpg")).isEqualTo("spexgram.album");
+        assertThat(target("2021 Aristoteles/Program/Övrigt/Profilbilder/Elin.png")).isEqualTo("spexgram.album");
+        assertThat(target("2018 Ada Lovelace/Program/Övrigt/Program och redigeringsfiler/Logga.jpg")).isEqualTo("skip");
+        assertThat(target("2007 Frankenstein/Karaktärer/Skisser/Övrigt/Otto.psd")).isEqualTo("archive.document");
+        assertThat(target("2012 Bröderna Lumière/Bilder/Övrigt/Presentationsbilder/Anne-Marie.psd")).isEqualTo("archive.document");
+        // Still left out: the committees' own papers
+        assertThat(target("2013 Bellman/Allmänt/Direction 2013/PR-chef 2013/Brev.doc")).isEqualTo("skip");
+        assertThat(target("1995 Snorre/Allmänt/Administration/Ekonomi/Fakturor/Yoin.pdf")).isEqualTo("skip");
+    }
+
+    @Test
     void aKindFromThePathMustBeAKindUnlessTheRuleFallsBack() {
         assertThat(target("1987 Montgomery/Karaktärer/Skisser/Primär Skisser/Kung.jpg")).isEqualTo("spexipedia.characterImage");
         // Fotografier is no character image kind, so a later rule takes it
