@@ -69,4 +69,20 @@ class SpexSheetsTest {
         assertThat(matcher.match("02", "Primär Arrangemang")).hasValueSatisfying(m -> assertThat(m.how()).isEqualTo("fuzzy"));
         assertThat(matcher.match("Helt annat", "Övrigt")).isEmpty();
     }
+
+    @Test
+    void aNumberedFolderAboveANamelessFileNamesTheNumberWhenTheTitleAgrees() {
+        final List<NumberRow> numbers = List.of(
+                new NumberRow(1, 8, "MockasInsikt I", Map.of(), Map.of()),
+                new NumberRow(2, 2, "Scenbyte 1 -- TTTetris", Map.of(), Map.of()));
+        final NumberMatcher matcher = new NumberMatcher(numbers, 0.82);
+
+        assertThat(matcher.match("Mockas Insikt Del I - Bass Guitar", List.of("8. MockasInsikt Del 1", "Övrigt", "Arrangemang")))
+                .hasValueSatisfying(m -> assertThat(m.number().row()).isEqualTo(1));
+        // Further up the path, below the instrument folders
+        assertThat(matcher.match("Flute", List.of("Stämmor", "8. MockasInsikt Del 1", "Övrigt")))
+                .hasValueSatisfying(m -> assertThat(m.number().row()).isEqualTo(1));
+        // The folder's number agrees with a number, its title does not: left to a person
+        assertThat(matcher.match("kroningssang - Bass Guitar", List.of("2. Kröningssång", "Arrangemang"))).isEmpty();
+    }
 }

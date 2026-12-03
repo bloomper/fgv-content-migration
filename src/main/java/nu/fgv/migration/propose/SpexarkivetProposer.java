@@ -63,7 +63,7 @@ public class SpexarkivetProposer {
             }
 
             final Optional<NumberMatch> number = new NumberMatcher(spexData.numbers(placed.spexKey()), properties.matchThreshold())
-                    .match(placed.file().baseName(), nu.fgv.migration.Rules.parentName(path));
+                    .match(placed.file().baseName(), foldersAbove(path));
 
             if (number.isEmpty()) {
                 proposal.unplaced(path, "matches no number of " + placed.spexKey());
@@ -90,6 +90,17 @@ public class SpexarkivetProposer {
             files(versions.get(version)).add(of("file", file, "title", placed.file().baseName()));
         }
         return proposal.build();
+    }
+
+    /** The folders above a file, nearest first. */
+    static List<String> foldersAbove(final String path) {
+        final String[] parts = path.split("/");
+        final List<String> folders = new java.util.ArrayList<>();
+
+        for (int i = parts.length - 2; i >= 0; i--) {
+            folders.add(parts[i]);
+        }
+        return folders;
     }
 
     @SuppressWarnings("unchecked")

@@ -41,6 +41,39 @@ public final class NumberMatcher {
         return m.matches() ? Map.entry(Integer.parseInt(m.group(1)), m.group(2).strip()) : Map.entry(-1, name.strip());
     }
 
+    /**
+     * The file's own name and its nearest folder first; failing that, a numbered folder above it that names a number by
+     * position <em>and</em> by title ({@code 8. MockasInsikt Del 1/Bass Guitar.pdf}): the files of an arrangement are
+     * often named after the instrument only. A folder whose number agrees but whose title does not is left to a person.
+     *
+     * @param folders the folders above the file, nearest first
+     */
+    public Optional<NumberMatch> match(final String baseName, final List<String> folders) {
+        final Optional<NumberMatch> direct = match(baseName, folders.isEmpty() ? "" : folders.getFirst());
+
+        if (direct.isPresent()) {
+            return direct;
+        }
+        for (final String folder : folders) {
+            final Map.Entry<Integer, String> split = split(folder);
+
+            if (split.getKey() < 0 || split.getValue().isBlank()) {
+                continue;
+            }
+            for (final NumberRow number : numbers) {
+                if (number.position() != null && number.position() == split.getKey().intValue() && !number.title().isBlank()) {
+                    final double score = score(number.title(), split.getValue());
+
+                    if (score >= 0.5) {
+                        return Optional.of(new NumberMatch(number, "fuzzy", score,
+                                "number " + split.getKey() + " and title, by the folder " + folder));
+                    }
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
     public Optional<NumberMatch> match(final String baseName, final String folderName) {
         final Map.Entry<Integer, String> own = split(baseName);
         final Map.Entry<Integer, String> folder = split(folderName);
