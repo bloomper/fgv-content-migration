@@ -50,7 +50,7 @@ public class SpexData {
             numbers = new HashMap<>();
             for (final ArchivePlacer.Placed placed : placer.place("spexipedia", Set.of("spexipedia.numbers"))) {
                 try {
-                    numbers.putIfAbsent(placed.spexKey(), SpexSheets.numbers(properties.archiveRoot().resolve(placed.file().path()), rules, unknownColumns));
+                    numbers.putIfAbsent(placed.spexKey(), SpexSheets.numbers(properties.archiveFile(placed.file().path()), rules, unknownColumns));
                 } catch (final IOException | RuntimeException e) {
                     log.warn("Could not read {}: {}", placed.file().path(), e.getMessage());
                 }

@@ -75,7 +75,7 @@ public class SongRegister {
         if (entries == null) {
             entries = new ArrayList<>();
             placer.place("spexipedia", Set.of("spexipedia.register")).stream().findFirst().ifPresentOrElse(placed -> {
-                final Path file = properties.archiveRoot().resolve(placed.file().path());
+                final Path file = properties.archiveFile(placed.file().path());
 
                 rules.registerColumns().forEach((sheet, columns) -> {
                     try {
