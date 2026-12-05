@@ -26,6 +26,7 @@ bin/
 !/bin/
 /bin/*
 !/bin/migrate.sh
+!/bin/make-staging-mirror.py
 !/bin/migrate.env.example
 
 ### IntelliJ IDEA ###

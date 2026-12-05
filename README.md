@@ -107,6 +107,12 @@ SPEXFLIX_API_URL=http://spexflix-api:8080
 SPEXGRAM_API_URL=http://spexgram-api:8080
 ```
 
+Staging with little disk: videos are 86 % of the archive (263 of 307 GB). `bin/make-staging-mirror.py` makes a mirror
+of the archive in which every video is a fake of the same container, codec, size, frame rate, interlacing, audio and
+duration (black, silent, a few MB; `--max-seconds` cuts them short), and everything else is copied. Run it where the
+archive is and ffmpeg is, then run every step against the mirror (`ARCHIVE_HOST_PATH=<mirror>`, and a `WORK_ROOT` of its
+own, as the hashes are the fakes'). All the metadata is migrated; only the pictures and sound of the videos are not real.
+
 Not migrated: the committees' working files in `Allmänt` (but for make-up, tours, technique, press cuttings,
 testaments, records and the spex book, wherever they are kept), `2. Osorterat／Inskickat` (the report lists it for an
 editor to look through), Gyckeljouren, the doodles and Karaoke. Documents of FGV's own, of no spex (rule spex mode
