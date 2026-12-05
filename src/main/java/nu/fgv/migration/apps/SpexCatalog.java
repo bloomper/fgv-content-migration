@@ -68,8 +68,37 @@ public class SpexCatalog {
         return all;
     }
 
-    /** The original spex of a spex folder. */
+    /**
+     * The spex of a spex folder: the original of that year and title, else a revival of that year whose original has
+     * that title ("1978 Caesarion" is the 1978 revival of Cæsarion).
+     */
     public SpexMatch folder(final String folder) {
+        final SpexMatch original = original(folder);
+
+        if (original.spex().isPresent()) {
+            return original;
+        }
+
+        final Matcher m = FOLDER.matcher(folder);
+
+        if (!m.matches()) {
+            return original;
+        }
+
+        final String title = rules.spexTitle(m.group(2));
+
+        return all().stream()
+                .filter(spex -> spex.revival() && spex.year().equals(m.group(1)) && spex.parentId() != null)
+                .flatMap(spex -> all().stream().filter(o -> o.id().equals(spex.parentId()))
+                        .map(parent -> Map.entry(spex, Text.similarity(parent.title(), title))))
+                .filter(e -> e.getValue() >= properties.matchThreshold())
+                .max(Map.Entry.comparingByValue())
+                .map(best -> new SpexMatch(Optional.of(best.getKey()), best.getValue() == 1 ? "exact" : "fuzzy", best.getValue(),
+                        "revival of " + best.getKey().year()))
+                .orElse(original);
+    }
+
+    private SpexMatch original(final String folder) {
         final Matcher m = FOLDER.matcher(folder);
 
         if (!m.matches()) {
@@ -98,7 +127,7 @@ public class SpexCatalog {
      * longest title wins over a shorter one it holds.
      */
     public SpexMatch title(final String name) {
-        final String key = " " + Text.key(name) + " ";
+        final String key = " " + Text.key(rules.spexTitle(name)) + " ";
         final List<Spex> found = all().stream().filter(spex -> !spex.revival())
                 .filter(spex -> Text.key(spex.title()).length() > 3 && key.contains(" " + Text.key(spex.title()) + " "))
                 .sorted(Comparator.comparingInt((Spex spex) -> -Text.key(spex.title()).length())).toList();
@@ -137,7 +166,7 @@ public class SpexCatalog {
         final Matcher years = YEAR.matcher(path.substring(Math.min(path.length(), folder.length())));
 
         while (years.find()) {
-            final String year = years.group(1);
+            final String year = rules.revivalYear(folder, years.group(1));
 
             for (final Spex revival : revivals) {
                 if (revival.year().equals(year)) {
@@ -150,7 +179,7 @@ public class SpexCatalog {
         final Matcher again = YEAR.matcher(path.substring(Math.min(path.length(), folder.length())));
 
         while (again.find()) {
-            final String year = again.group(1);
+            final String year = rules.revivalYear(folder, again.group(1));
             final Optional<Spex> other = all().stream().filter(spex -> spex.revival() && spex.year().equals(year)
                     && all().stream().anyMatch(o -> o.id().equals(spex.parentId()) && Text.key(o.title()).equals(title))).findFirst();
 

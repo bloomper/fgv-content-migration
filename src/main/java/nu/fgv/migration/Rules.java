@@ -64,6 +64,7 @@ public class Rules {
     private final MigrationProperties properties;
     private final List<FolderRule> folders;
     private final Map<String, String> spexTitles;
+    private final Map<String, String> revivalYears;
     private final Map<String, String> information;
     private final Map<String, String> numberColumns;
     private final Map<String, String> wikiFields;
@@ -77,6 +78,7 @@ public class Rules {
                 .map(row -> new FolderRule(PathPattern.compile(row[0]), row[1], at(row, 2), at(row, 3), at(row, 4)))
                 .toList();
         this.spexTitles = map("spex-titles.tsv", true);
+        this.revivalYears = map("revival-years.tsv", true);
         this.information = map("information.tsv", false);
         this.numberColumns = map("number-columns.tsv", false);
         this.wikiFields = map("wiki-fields.tsv", false);
@@ -138,6 +140,11 @@ public class Rules {
     /** The sheets of the song register to read, each with its columns (by header, as keys) and the fields they hold. */
     public Map<String, Map<String, String>> registerColumns() {
         return registerColumns;
+    }
+
+    /** The year of the revival that a year named in a spex folder's path stands for (revival-years.tsv), else the year itself. */
+    public String revivalYear(final String folder, final String year) {
+        return revivalYears.getOrDefault(Text.key(folder + " " + year), year);
     }
 
     /** The Spexipedia title for an archive folder's title, when they are spelled differently. */
