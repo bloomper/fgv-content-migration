@@ -152,7 +152,7 @@ class PipelineTest {
         final SpexData spexData = new SpexData(placer, rules, properties);
 
         spexipedia = new SpexipediaProposer(placer, spexData, rules, properties);
-        spexarkivet = new SpexarkivetProposer(placer, spexData, properties);
+        spexarkivet = new SpexarkivetProposer(placer, spexData, properties, rules);
         media = new MediaProposers(placer, spexData, rules, properties);
         applier = new Applier(properties, apps, json);
 

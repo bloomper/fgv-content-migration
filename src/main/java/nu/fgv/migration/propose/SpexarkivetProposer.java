@@ -26,8 +26,14 @@ public class SpexarkivetProposer {
     private final ArchivePlacer placer;
     private final SpexData spexData;
     private final MigrationProperties properties;
+    private final nu.fgv.migration.Rules rules;
 
-    public SpexarkivetProposer(final ArchivePlacer placer, final SpexData spexData, final MigrationProperties properties) {
+    /** The document kind of arrangement files that match no number. */
+    static final String UNMATCHED_KIND = "Övrigt";
+
+    public SpexarkivetProposer(final ArchivePlacer placer, final SpexData spexData, final MigrationProperties properties,
+                               final nu.fgv.migration.Rules rules) {
+        this.rules = rules;
         this.placer = placer;
         this.spexData = spexData;
         this.properties = properties;
@@ -66,7 +72,24 @@ public class SpexarkivetProposer {
                     .match(placed.file().baseName(), foldersAbove(path));
 
             if (number.isEmpty()) {
-                proposal.unplaced(path, "matches no number of " + placed.spexKey());
+                // Matching by name would guess; a file that names no number goes in as a document of its folder, for an editor to sort
+                if (!rules.takes(placed.placement(), "archive.document", path)) {
+                    proposal.unplaced(path, "matches no number of " + placed.spexKey() + ", and is not a type archive.document takes");
+                    continue;
+                }
+
+                final String folder = nu.fgv.migration.Rules.parentName(path);
+                final String document = "archive:" + placed.file().folder() + "#unmatched";
+
+                if (documents.add(document)) {
+                    final Map<String, Object> record = of("sourceKey", document, "spexId", spexId, "kind", UNMATCHED_KIND,
+                            "title", placed.spex().spex().map(s -> "Arrangemang – " + s.title() + " – " + folder).orElse("Arrangemang – " + folder));
+
+                    record.put("_note", "files of an arrangement folder that name no number of the spex; sort them by hand");
+                    proposal.add(group, "documents", record);
+                }
+                proposal.add(group, "documentVersions", of("sourceKey", "archive:" + path, "parentSourceKey", document,
+                        "label", placed.file().baseName(), "files", List.of(of("file", file, "title", placed.file().baseName()))));
                 continue;
             }
 

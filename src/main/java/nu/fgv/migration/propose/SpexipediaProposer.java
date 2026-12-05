@@ -86,7 +86,7 @@ public class SpexipediaProposer {
 
         for (final Placed placed : files) {
             final String path = placed.file().path();
-            final Path file = properties.archiveRoot().resolve(path);
+            final Path file = properties.archiveFile(path);
             final String type = rules.mediaType(path);
 
             if (placed.placement().is("spexipedia.information")) {
@@ -145,12 +145,6 @@ public class SpexipediaProposer {
             }
         }
 
-        put(page, "facts", facts);
-        put(page, "images", images);
-        if (page.size() > 2) {
-            proposal.add(group, "pages", page);
-        }
-
         // Sketches go to the character their file names; the longest name wins, so "Kung Erik" beats "Erik"
         final List<CharacterRow> byLength = characters.stream().sorted(Comparator.comparingInt((CharacterRow c) -> -Text.key(c.name()).length())).toList();
 
@@ -160,11 +154,18 @@ public class SpexipediaProposer {
                     .filter(c -> Text.key(c.name()).length() >= 3 && name.contains(" " + Text.key(c.name()) + " ")).findFirst();
 
             if (character.isEmpty()) {
-                proposal.unplaced(sketch.file().path(), "names no character of the spex");
+                // Not guessed at a character: shown on the spex page, for an editor to move
+                images.add(of("section", OTHER_IMAGES, "file", proposal.file(sketch.file().sha256(), sketch.file().path(), sketch.file().name()),
+                        "_note", "a sketch that names no character of the spex"));
             } else {
                 characterImages.computeIfAbsent(character.get().row(), r -> new ArrayList<>())
                         .add(of("kind", sketch.kind(), "file", proposal.file(sketch.file().sha256(), sketch.file().path(), sketch.file().name())));
             }
+        }
+        put(page, "facts", facts);
+        put(page, "images", images);
+        if (page.size() > 2) {
+            proposal.add(group, "pages", page);
         }
         for (int i = 0; i < characters.size(); i++) {
             final CharacterRow character = characters.get(i);
