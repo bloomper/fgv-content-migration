@@ -103,4 +103,12 @@ class WikitextTest {
         assertThat(Wikitext.redirect("Text")).isEmpty();
         assertThat(Wikitext.rows("{|\n| a || b\n|}")).isEqualTo(List.of(List.of("a", "b")));
     }
+
+    @Test
+    void breaksBecomeBackslashesOnlyWhereMarkdownBreaksTheLine() {
+        assertThat(Wikitext.lineBreaks("Namn: Ali<br>\nÅlder: 48<br>\n\nNästa")).isEqualTo("Namn: Ali\\\nÅlder: 48\n\nNästa");
+        assertThat(Wikitext.lineBreaks("A<br />B")).isEqualTo("A\\\nB");
+        assertThat(Wikitext.lineBreaks("Slut<br>")).isEqualTo("Slut");
+        assertThat(Wikitext.lineBreaks("| Tryckeri | Elanders<br>IT Grafiska |")).isEqualTo("| Tryckeri | Elanders IT Grafiska |");
+    }
 }
