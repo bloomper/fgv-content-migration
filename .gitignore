@@ -49,6 +49,7 @@ out/
 .vscode/
 # Proposals and work files hold paths of the archive and names from its spreadsheets
 /work/
+/work[0-9]*/
 
 # Secrets for bin/migrate.sh
 /bin/migrate.env

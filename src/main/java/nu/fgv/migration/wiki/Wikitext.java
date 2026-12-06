@@ -106,7 +106,7 @@ public final class Wikitext {
         });
         text = REF.matcher(text).replaceAll(m -> m.group(1) == null ? "" : Matcher.quoteReplacement(" (" + m.group(1).strip() + ")"));
         text = tables(text);
-        text = BR.matcher(text).replaceAll("\\\\\n");
+        text = lineBreaks(text);
         text = TAG.matcher(text).replaceAll("");
         // Lists before headings and bold, whose Markdown starts lines with # and *
         text = lists(text);
@@ -193,6 +193,25 @@ public final class Wikitext {
             rows.add(row);
         }
         return rows;
+    }
+
+    /** A break at the end of a block, or in a table cell, where Markdown shows a backslash for it, is none. */
+    private static final Pattern BREAK_AT_END = Pattern.compile("(?:\\s*<br\\s*/?>)+[ \t]*(?=\n[ \t]*(?:\n|[#*>|:;-]|\\d+\\.)|\\n?\\z)", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * {@code <br>} as a Markdown hard break (a backslash at the end of the line) inside text, nothing at the end of a
+     * paragraph (a backslash there shows as one), and a space in a table row, which has no room for a break.
+     */
+    private static final Pattern BR_AT_LINE_END = Pattern.compile("(?i)<br\\s*/?>[ \t]*$");
+
+    static String lineBreaks(final String text) {
+        final String[] lines = BREAK_AT_END.matcher(text).replaceAll("").split("\n", -1);
+
+        for (int i = 0; i < lines.length; i++) {
+            lines[i] = lines[i].startsWith("|") ? BR.matcher(lines[i]).replaceAll(" ")
+                    : BR.matcher(BR_AT_LINE_END.matcher(lines[i]).replaceAll("\\\\")).replaceAll("\\\\\n");
+        }
+        return String.join("\n", lines);
     }
 
     private static String table(final String table) {
