@@ -168,11 +168,11 @@ public class Applier {
         List<Group> current = new ArrayList<>();
         int size = 0;
 
-        for (final Group group : proposal.groups()) {
-            if (Boolean.TRUE.equals(group.skip())) {
+        for (final Group whole : proposal.groups()) {
+            if (Boolean.TRUE.equals(whole.skip())) {
                 continue;
             }
-
+            for (final Group group : split(whole)) {
             final int n = group.records().values().stream().mapToInt(List::size).sum();
 
             if (size > 0 && size + n > properties.batchSize()) {
@@ -182,11 +182,41 @@ public class Applier {
             }
             current.add(group);
             size += n;
+            }
         }
         if (!current.isEmpty()) {
             batches.add(current);
         }
         return batches;
+    }
+
+    /** A group larger than the batch size, cut into parts of at most that size; the lists keep their order, so a record's parents come first. */
+    private List<Group> split(final Group group) {
+        final int max = properties.batchSize();
+
+        if (group.records().values().stream().mapToInt(List::size).sum() <= max) {
+            return List.of(group);
+        }
+
+        final List<Group> parts = new ArrayList<>();
+        Map<String, List<Map<String, Object>>> part = new LinkedHashMap<>();
+        int size = 0;
+
+        for (final Map.Entry<String, List<Map<String, Object>>> entry : group.records().entrySet()) {
+            for (final Map<String, Object> record : entry.getValue()) {
+                if (size == max) {
+                    parts.add(new Group(group.key(), group.match(), group.skip(), part));
+                    part = new LinkedHashMap<>();
+                    size = 0;
+                }
+                part.computeIfAbsent(entry.getKey(), l -> new ArrayList<>()).add(record);
+                size++;
+            }
+        }
+        if (size > 0) {
+            parts.add(new Group(group.key(), group.match(), group.skip(), part));
+        }
+        return parts;
     }
 
     /** The record without notes, with references to other applications' records replaced by their ids. */
