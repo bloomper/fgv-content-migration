@@ -70,6 +70,7 @@ public class Rules {
     private final Map<String, String> wikiFields;
     private final Map<String, String> extensions;
     private final Map<String, String> targetTypes;
+    private final Map<String, java.util.Set<String>> refused = new LinkedHashMap<>();
     private final Map<String, Map<String, String>> registerColumns = new LinkedHashMap<>();
 
     public Rules(final MigrationProperties properties) {
@@ -84,6 +85,9 @@ public class Rules {
         this.wikiFields = map("wiki-fields.tsv", false);
         this.extensions = map("extensions.tsv", true);
         this.targetTypes = map("targets.tsv", false);
+        for (final String[] row : table("refused.tsv")) {
+            refused.put(row[0], Arrays.stream(at(row, 1).split(",")).map(String::strip).filter(e -> !e.isEmpty()).collect(java.util.stream.Collectors.toSet()));
+        }
         for (final String[] row : table("register-columns.tsv")) {
             registerColumns.computeIfAbsent(row[0], k -> new LinkedHashMap<>()).put(Text.key(at(row, 1)), at(row, 2));
         }
@@ -122,9 +126,16 @@ public class Rules {
 
     /**
      * Whether the placed file is of a type the target takes: the types the rule narrows the target to, else the
-     * target's in {@code targets.tsv}; {@code *} or a target not listed takes any.
+     * target's in {@code targets.tsv}; {@code *} or a target not listed takes any. Extensions the target's application
+     * refuses whatever the type ({@code refused.tsv}) are never taken.
      */
     public boolean takes(final Placement placement, final String target, final String path) {
+        final int dot = path.lastIndexOf('.');
+
+        if (dot >= 0 && refused.getOrDefault(target, java.util.Set.of()).contains(path.substring(dot + 1).toLowerCase(java.util.Locale.ROOT))) {
+            return false;
+        }
+
         String types = targetTypes.getOrDefault(target, "*");
 
         for (final String named : placement.rule().target().split("\\+")) {

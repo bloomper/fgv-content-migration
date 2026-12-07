@@ -66,6 +66,8 @@ class CoverageTest {
         assertThat(coverage.outcome("1987 Montgomery/Allmänt/Direction/Turnéer/LOMBARDI.TTF"))
                 .satisfies(o -> assertThat(o.status()).isEqualTo(Status.NOT_TAKEN))
                 .satisfies(o -> assertThat(o.where()).startsWith("font: not a type"));
+        // PostScript is refused by the archive whatever its type (refused.tsv)
+        assertThat(coverage.outcome("3. Sångböcker/Logga.eps").status()).isEqualTo(Status.NOT_TAKEN);
         assertThat(coverage.outcome("4. Nytt/x.pdf").status()).isEqualTo(Status.NO_RULE);
     }
 

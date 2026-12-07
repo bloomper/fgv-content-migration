@@ -59,6 +59,7 @@ Everything arrives unpublished, for editors to check and publish.
 
 | File                 | What                                                                              |
 |----------------------|-----------------------------------------------------------------------------------|
+| `refused.tsv`        | Extensions an application refuses whatever their type (reported as not taken)      |
 | `folders.tsv`        | Where each archive path goes (first match wins), the kind, and what is skipped     |
 | `targets.tsv`        | The types of file each target takes (a rule may narrow it: `archive.document:document`) |
 | `spex-titles.tsv`    | Archive or wiki titles that Spexipedia spells differently                          |

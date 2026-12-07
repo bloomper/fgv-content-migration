@@ -204,7 +204,11 @@ class PipelineTest {
         assertThat(proposal.groups()).filteredOn(g -> g.key().equals("3. Sångböcker")).singleElement()
                 .satisfies(g -> assertThat(g.skip()).isNull())
                 .satisfies(g -> assertThat(g.records().get("documents")).singleElement()
-                        .satisfies(d -> assertThat(d).doesNotContainKey("spexId").containsEntry("kind", "Sångbok").containsEntry("title", "Sånghäfte_2001")));
+                        .satisfies(d -> assertThat(d).doesNotContainKey("spexId").containsEntry("kind", "Sångbok").containsEntry("title", "Sånghäfte_2001")))
+                // The version of a document made of one file has a key of its own: the archive keeps one kind per key
+                .satisfies(g -> assertThat(g.records().get("documentVersions")).singleElement()
+                        .satisfies(v -> assertThat(v).containsEntry("sourceKey", "archive:3. Sångböcker/Sånghäfte_2001.pdf#version")
+                                .containsEntry("parentSourceKey", "archive:3. Sångböcker/Sånghäfte_2001.pdf")));
         // Two versions of one synopsis of a spex never staged
         assertThat(proposal.groups()).filteredOn(g -> g.key().equals("1. Synopsis/Ansgar")).singleElement()
                 .satisfies(g -> assertThat(g.records().get("documents")).singleElement().satisfies(d -> assertThat(d).containsEntry("title", "Ansgar")))

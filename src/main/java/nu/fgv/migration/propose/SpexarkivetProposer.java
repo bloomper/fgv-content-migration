@@ -62,7 +62,8 @@ public class SpexarkivetProposer {
                     proposal.add(group, "documents", of("sourceKey", document, "spexId", spexId, "kind", kind,
                             "title", own ? ownTitle : placed.spex().spex().map(SpexCatalog.Spex::title).map(t -> kind + " – " + t).orElse(null)));
                 }
-                proposal.add(group, "documentVersions", of("sourceKey", "archive:" + path, "parentSourceKey", document,
+                // A document of its own file must not share its key with the version: the archive keeps one kind per key
+                proposal.add(group, "documentVersions", of("sourceKey", perFile ? "archive:" + path + "#version" : "archive:" + path, "parentSourceKey", document,
                         "label", placed.file().baseName(), "recommended", placed.file().primary() ? Boolean.TRUE : null,
                         "files", List.of(of("file", file, "title", placed.file().baseName()))));
                 continue;

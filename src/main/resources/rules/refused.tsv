@@ -1,0 +1,6 @@
+# Extensions an application refuses whatever their type, so that no record is proposed for them (Coverage reports them as
+# not taken). The archive's server accepts working files by content and extension, but not these.
+#
+# target	extensions, comma-separated
+archive.document	eps,msg,afphoto,c2p
+archive.arrangement	eps,msg,afphoto,c2p
