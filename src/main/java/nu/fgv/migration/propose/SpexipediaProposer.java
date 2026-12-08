@@ -178,16 +178,30 @@ public class SpexipediaProposer {
 
     private void numbers(final Proposal.Builder proposal, final Group group, final String folder, final String spexId) {
         int position = 0;
+        // Some sheets count from 0 (the overture): Spexipedia counts from 1, so every number moves up one
+        final int shift = spexData.numbers(folder).stream().anyMatch(n -> n.position() != null && n.position() == 0) ? 1 : 0;
 
         for (final NumberRow number : spexData.numbers(folder)) {
-            position = number.position() != null ? number.position() : position + 1;
+            position = number.position() != null ? number.position() + shift : position + 1;
 
             final Map<String, Object> record = of("sourceKey", SpexData.numberKey(folder, number), "spexId", spexId,
                     "position", position, "title", number.title().isBlank() ? "Nummer " + position : number.title());
             final List<Map<String, Object>> credits = new ArrayList<>();
 
             number.fields().forEach((field, value) -> put(record, field, value));
-            number.credits().forEach((kind, names) -> names.forEach(name -> credits.add(of("kind", kind, "name", name))));
+            // The composer of a borrowed melody (Mozart, Taube, "Trad.") is not a spexare: Spexipedia keeps the name as it is,
+            // instead of leaving it unresolved for an editor, and does not take it for a spexare of that nickname
+            final String original = number.fields().get("originalTitle");
+            final boolean borrowed = original != null && !original.isBlank() && !"original".equalsIgnoreCase(original.strip());
+
+            number.credits().forEach((kind, names) -> names.forEach(name -> {
+                final Map<String, Object> credit = of("kind", kind, "name", name);
+
+                if (borrowed && "Musik".equalsIgnoreCase(kind)) {
+                    credit.put("outsideFgv", Boolean.TRUE);
+                }
+                credits.add(credit);
+            }));
             put(record, "credits", credits);
             if (number.title().isBlank()) {
                 record.put("_note", "no title in the spreadsheet");

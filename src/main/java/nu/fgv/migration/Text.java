@@ -87,6 +87,22 @@ public final class Text {
         return 1 - (double) previous[y.length()] / Math.max(x.length(), y.length());
     }
 
+    private static final Pattern DASHES = Pattern.compile("[\\s\\-\u2013\\u2014.?]*");
+
+    /**
+     * Whether a spreadsheet cell only says that there is nothing: empty, dashes, dots or question marks, "okänd",
+     * "n/a", or a dropdown's default ("ospecificerad"). Such cells are left out rather than shown as text.
+     */
+    public static boolean placeholder(final String text) {
+        if (text == null || DASHES.matcher(text).matches()) {
+            return true;
+        }
+        return switch (text.strip().toLowerCase(Locale.ROOT)) {
+            case "n/a", "na", "okänd", "okänt", "saknas", "ospecificerad", "ej angiven", "inget" -> true;
+            default -> false;
+        };
+    }
+
     /** Null for blank text, else the text without surrounding space. */
     public static String blankToNull(final String text) {
         return text == null || text.isBlank() ? null : text.strip();

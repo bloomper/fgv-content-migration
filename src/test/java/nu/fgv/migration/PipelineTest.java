@@ -7,6 +7,7 @@ import nu.fgv.migration.apps.SpexCatalog;
 import nu.fgv.migration.archive.Inventory;
 import nu.fgv.migration.propose.ArchivePlacer;
 import nu.fgv.migration.propose.MediaProposers;
+import nu.fgv.migration.propose.NumberMatcher;
 import nu.fgv.migration.propose.Proposal;
 import nu.fgv.migration.propose.SpexData;
 import nu.fgv.migration.propose.SpexarkivetProposer;
@@ -67,7 +68,8 @@ class PipelineTest {
         public JsonNode graphql(final String app, final String query, final Map<String, Object> variables) {
             if (query.contains("spexAll")) {
                 return json.readTree("""
-                        {"spexAll": [{"id": "%s", "year": "1987", "title": "Montgomery", "revival": false, "parent": null}]}""".formatted(SPEX));
+                        {"spexAll": [{"id": "%s", "year": "1987", "title": "Montgomery", "revival": false, "parent": null},
+                                {"id": "0190a000-0000-7000-8000-000000000002", "year": "1990", "title": "Gagarin", "revival": false, "parent": null}]}""".formatted(SPEX));
             }
             if (query.contains("importBatch")) {
                 sent.add(Map.of("app", app, "input", variables.get("input")));
@@ -153,7 +155,7 @@ class PipelineTest {
 
         spexipedia = new SpexipediaProposer(placer, spexData, rules, properties);
         spexarkivet = new SpexarkivetProposer(placer, spexData, properties, rules);
-        media = new MediaProposers(placer, spexData, rules, properties);
+        media = new MediaProposers(placer, catalog, spexData, rules, properties);
         applier = new Applier(properties, apps, json);
 
         final String m = MONTGOMERY + "/";
@@ -263,7 +265,7 @@ class PipelineTest {
                 .containsEntry("shortDescription", "Ett spex om en general").containsKey("poster");
         assertThat(keys(proposal, "numbers")).containsExactly("archive:1987 Montgomery/Musik/1", "archive:1987 Montgomery/Musik/2");
         assertThat(record(proposal, "numbers", 0)).containsEntry("kind", "sång").containsEntry("originalTitle", "Yesterday")
-                .containsEntry("credits", List.of(Map.of("kind", "Musik", "name", "Lennon"), Map.of("kind", "Musik", "name", "McCartney"),
+                .containsEntry("credits", List.of(Map.of("kind", "Musik", "name", "Lennon", "outsideFgv", true), Map.of("kind", "Musik", "name", "McCartney", "outsideFgv", true),
                         Map.of("kind", "Text", "name", "Pelle")));
         assertThat(record(proposal, "characters", 0)).containsEntry("name", "Montgomery").containsKey("images");
         // The folder of a spex Spexipedia does not have is proposed, but not sent until someone matches it
@@ -294,6 +296,123 @@ class PipelineTest {
         final Proposal spexgram = media.spexgram();
 
         assertThat(record(spexgram, "albums", 0)).containsEntry("kind", "Repetition").containsEntry("title", "Montgomery 1987 – Rephelg 2");
+    }
+
+    @Test
+    void aFolderThatMixesNumberedAndUnnumberedRecordingsOnlyGivesTheNumberedOnes() throws Exception {
+        final String folder = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Internskiva/";
+
+        file(folder + "1. Entré.mp3", "a");
+        file(folder + "2. Finalen.mp3", "b");
+        file(folder + "2. Finalen (annan tagning).mp3", "b2");
+        file(folder + "Finalen_master.mp3", "c");
+        inventory.run();
+
+        final Proposal spexify = media.spexify();
+        final String album = "archive:" + MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Internskiva";
+
+        assertThat(spexify.groups().stream().flatMap(g -> g.records().getOrDefault("tracks", List.of()).stream())
+                .filter(t -> album.equals(t.get("albumSourceKey"))))
+                .extracting(t -> t.get("trackNumber") + " " + t.get("title")).containsExactly("1 Entré", "2 Finalen");
+        assertThat(spexify.unplaced()).filteredOn(u -> u.path().startsWith(folder))
+                .extracting(Proposal.Unplaced::path)
+                .containsExactlyInAnyOrder(folder + "Finalen_master.mp3", folder + "2. Finalen (annan tagning).mp3");
+        assertThat(spexify.unplaced()).filteredOn(u -> u.path().endsWith("Finalen_master.mp3"))
+                .singleElement().satisfies(u -> assertThat(u.why()).startsWith("not migrated").contains("mixes 3 numbered and 1 unnumbered"));
+    }
+
+    @Test
+    void theSpexInAFileNameIsNotATrackNumber() throws Exception {
+        final String folder = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Inspelning/";
+
+        file(folder + MONTGOMERY + " - 2 Finalen.mp3", "b");
+        file(folder + MONTGOMERY + " - 1 Entré.mp3", "a");
+        file(folder + MONTGOMERY + " - 3 Extra.mp3", "c");
+        inventory.run();
+
+        final String album = "archive:" + MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Inspelning";
+
+        assertThat(media.spexify().groups().stream().flatMap(g -> g.records().getOrDefault("tracks", List.of()).stream())
+                .filter(t -> album.equals(t.get("albumSourceKey"))))
+                .extracting(t -> t.get("trackNumber") + " " + t.get("title")).containsExactly("1 Entré", "2 Finalen", "3 Extra");
+        assertThat(NumberMatcher.withoutSpex("1995 Snorre - 10 Blåsblues", "1995 Snorre")).isEqualTo("10 Blåsblues");
+        assertThat(NumberMatcher.withoutSpex("1995 Snorre2", "1995 Snorre")).isEqualTo("1995 Snorre2");
+        assertThat(NumberMatcher.withoutSpex("1995 Snorre", "1995 Snorre")).isEqualTo("1995 Snorre");
+    }
+
+    @Test
+    void videosAreTitledByWhatTheirNamesSayAndAFileNamedForAnotherSpexGoesWithIt() throws Exception {
+        final String folder = MONTGOMERY + "/Videoinspelning/Föreställning/";
+
+        file(folder + "1987_Montgomery_prolog.mp4", "m1");
+        file(folder + "1987_Montgomery_final.mp4", "m2");
+        // Stored in this spex's folder, but it is Gagarin's
+        file(folder + "1990_Gagarin_akt2.mp4", "g2");
+        file(MONTGOMERY + "/Videoinspelning/Buskföreställning/IMG_0001.MOV", "c1");
+        inventory.run();
+
+        final Proposal spexflix = media.spexflix();
+        final var videos = spexflix.groups().stream().flatMap(g -> g.records().getOrDefault("videos", List.of()).stream()).toList();
+
+        assertThat(videos).filteredOn(v -> String.valueOf(v.get("sourceKey")).endsWith("1987_Montgomery_prolog.mp4"))
+                .singleElement().satisfies(v -> assertThat(v.get("title")).isEqualTo("Montgomery 1987 – Prolog"));
+        assertThat(videos).filteredOn(v -> String.valueOf(v.get("sourceKey")).endsWith("IMG_0001.MOV"))
+                .singleElement().satisfies(v -> assertThat(String.valueOf(v.get("title"))).startsWith("Montgomery 1987 – ").doesNotContain("IMG"));
+        // The Gagarin file goes with Gagarin, and says so
+        assertThat(videos).filteredOn(v -> String.valueOf(v.get("sourceKey")).endsWith("1990_Gagarin_akt2.mp4"))
+                .singleElement().satisfies(v -> {
+                    assertThat(v.get("title")).isEqualTo("Gagarin 1990 – Akt 2");
+                    assertThat(v.get("spexIds")).isEqualTo(List.of("0190a000-0000-7000-8000-000000000002"));
+                    assertThat(String.valueOf(v.get("_note"))).contains("named for Gagarin 1990");
+                });
+        // The collection of the folder does not hold the video that went to another spex
+        assertThat(spexflix.groups().stream().flatMap(g -> g.records().getOrDefault("collections", List.of()).stream())
+                .filter(c -> String.valueOf(c.get("sourceKey")).endsWith("Föreställning")).findFirst().orElseThrow().get("videoSourceKeys"))
+                .isEqualTo(List.of("archive:" + folder + "1987_Montgomery_final.mp4", "archive:" + folder + "1987_Montgomery_prolog.mp4"));
+    }
+
+    @Test
+    void aSmallFolderOfNoParticularKindIsNotAnAlbum() throws Exception {
+        final String loose = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Ljudfiler explosion/";
+        final String skivan = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Internskiva/";
+
+        file(loose + "boom.mp3", "a");
+        file(loose + "crash.mp3", "b");
+        file(skivan + "1 Entré.mp3", "c");
+        inventory.run();
+
+        final Proposal spexify = media.spexify();
+
+        assertThat(spexify.unplaced()).filteredOn(u -> u.path().startsWith(loose)).hasSize(2)
+                .allSatisfy(u -> assertThat(u.why()).startsWith("not migrated").contains("only 2 recordings"));
+        assertThat(keys(spexify, "albums")).doesNotContain("archive:" + loose.replaceAll("/$", ""));
+    }
+
+    @Test
+    void aFolderWithNoNumbersGetsTrackNumbersInTheOrderOfTheSpreadsheet() throws Exception {
+        final String folder = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Skivan/";
+
+        file(folder + "Finalen.mp3", "b");
+        file(folder + "Entré.mp3", "a");
+        file(folder + "Okänd låt.mp3", "z");
+        inventory.run();
+
+        final String album = "archive:" + MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Skivan";
+
+        assertThat(media.spexify().groups().stream().flatMap(g -> g.records().getOrDefault("tracks", List.of()).stream())
+                .filter(t -> album.equals(t.get("albumSourceKey"))))
+                .extracting(t -> t.get("trackNumber") + " " + t.get("title")).containsExactly("1 Entré", "2 Finalen", "3 Okänd låt");
+    }
+
+    @Test
+    void aSheetThatCountsFromZeroIsShiftedToStartAtOne() throws Exception {
+        sheet(MONTGOMERY + "/Musik/Översikt/Primär Musik - Översikt/Musik - " + MONTGOMERY + ".xlsx",
+                "Ordning|Titel|Typ", "0.0|Festouvertyr|sång", "1.0|Entré|sång", "2.0|Finalen|Final");
+        inventory.run();
+
+        assertThat(spexipedia.propose().groups().stream().flatMap(g -> g.records().getOrDefault("numbers", List.of()).stream())
+                .map(n -> n.get("position") + " " + n.get("title")))
+                .containsExactly("1 Festouvertyr", "2 Entré", "3 Finalen");
     }
 
     @Test

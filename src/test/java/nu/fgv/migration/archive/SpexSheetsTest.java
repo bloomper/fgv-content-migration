@@ -1,5 +1,7 @@
 package nu.fgv.migration.archive;
 
+import nu.fgv.migration.MigrationProperties;
+import nu.fgv.migration.Rules;
 import nu.fgv.migration.archive.SpexSheets.NumberRow;
 import nu.fgv.migration.propose.NumberMatcher;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -51,6 +53,20 @@ class SpexSheetsTest {
     void creditCellsAreSplitIntoNames() {
         assertThat(SpexSheets.names("Pelle, Kalle och Lisa / Bo")).containsExactly("Pelle", "Kalle", "Lisa", "Bo");
         assertThat(SpexSheets.names("?")).isEmpty();
+    }
+
+    @Test
+    void placeholdersInTheSheetAreNotValues() throws Exception {
+        final Rules rules = new Rules(new MigrationProperties(folder, folder, "", "x", "", Map.of(), "", 0.82, 3));
+        final var numbers = SpexSheets.numbers(sheet("Ordning|Titel|Typ|Ur|Första strofen|Originalsång",
+                "0|Ouvertyr|Ospecificerad|-|-|", "1|Ballad|sång|Hair|?|–", "2|Final|Final|n/a|Hej, hopp|Original"), rules, new java.util.ArrayList<>());
+
+        assertThat(numbers).hasSize(3);
+        assertThat(numbers.get(0).position()).isZero();
+        assertThat(numbers.get(0).fields()).doesNotContainKeys("kind", "fromWork", "firstLine");
+        assertThat(numbers.get(1).fields()).containsEntry("kind", "sång").containsEntry("fromWork", "Hair").doesNotContainKeys("firstLine", "originalTitle");
+        assertThat(numbers.get(2).fields()).containsEntry("firstLine", "Hej, hopp").containsEntry("originalTitle", "Original")
+                .doesNotContainKey("fromWork");
     }
 
     @Test
