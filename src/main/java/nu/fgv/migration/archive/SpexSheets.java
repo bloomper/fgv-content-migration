@@ -127,6 +127,9 @@ public final class SpexSheets {
                 if (value.isBlank() || "ignore".equals(target)) {
                     continue;
                 }
+                if (!"position".equals(target) && Text.placeholder(value)) {
+                    continue;
+                }
                 if ("position".equals(target)) {
                     final Matcher m = LEADING_NUMBER.matcher(value);
 

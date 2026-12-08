@@ -34,6 +34,26 @@ public final class NumberMatcher {
         this.threshold = threshold;
     }
 
+    /**
+     * A file name without the spex it starts with: {@code "1995 Snorre - 10 Blåsblues"} in the folder {@code "1995 Snorre"}
+     * is {@code "10 Blåsblues"}, so that the year is not taken for a number. Other names are left as they are.
+     */
+    public static String withoutSpex(final String name, final String spexFolder) {
+        if (spexFolder == null || spexFolder.isBlank() || !name.regionMatches(true, 0, spexFolder, 0, spexFolder.length())) {
+            return name;
+        }
+
+        final String after = name.substring(spexFolder.length());
+
+        if (!after.isEmpty() && !Character.isWhitespace(after.charAt(0)) && "-\u2013\u2014:_.".indexOf(after.charAt(0)) < 0) {
+            return name;
+        }
+
+        final String rest = after.replaceFirst("^\\s*[-\u2013\u2014:_.]?\\s*", "").strip();
+
+        return rest.isEmpty() ? name : rest;
+    }
+
     /** The leading number of a name, and the rest. */
     public static Map.Entry<Integer, String> split(final String name) {
         final Matcher m = LEADING.matcher(name);

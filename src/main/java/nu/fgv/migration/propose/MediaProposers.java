@@ -48,6 +48,9 @@ public class MediaProposers {
                 covers.putIfAbsent(cover.groupKey(), proposal.file(cover.file().sha256(), cover.file().path(), cover.file().name()));
             }
         }
+        // A folder is one album. Which of its recordings are tracks is only clear when the file names say so
+        final Map<String, List<Placed>> folders = new LinkedHashMap<>();
+
         for (final Placed file : placed) {
             if (file.placement().is("spexify.cover")) {
                 continue;
@@ -56,33 +59,94 @@ public class MediaProposers {
                 proposal.unplaced(file.file().path(), "not a recording");
                 continue;
             }
+            folders.computeIfAbsent(file.file().folder(), key -> new ArrayList<>()).add(file);
+        }
+        for (final List<Placed> files : folders.values()) {
+            for (final Map.Entry<Placed, Integer> entry : tracks(proposal, files).entrySet()) {
+                final Placed file = entry.getKey();
+                final Group group = proposal.group(file.groupKey(), file.matchNote());
+                final String albumKey = "archive:" + file.file().folder();
+                final Map<String, Object> album = albums.computeIfAbsent(albumKey, key -> {
+                    final Map<String, Object> record = proposal.add(group, "albums", of("sourceKey", key,
+                            "spexIds", ids(file), "kind", file.kind(), "title", title(file),
+                            "year", year(file)));
 
-            final Group group = proposal.group(file.groupKey(), file.matchNote());
-            final String albumKey = "archive:" + file.file().folder();
-            final Map<String, Object> album = albums.computeIfAbsent(albumKey, key -> {
-                final Map<String, Object> record = proposal.add(group, "albums", of("sourceKey", key,
-                        "spexIds", ids(file), "kind", file.kind(), "title", title(file),
-                        "year", year(file)));
+                    if (file.file().primary() && covers.containsKey(file.groupKey())) {
+                        record.put("cover", covers.remove(file.groupKey()));
+                    }
+                    return record;
+                });
+                final Map.Entry<Integer, String> name = NumberMatcher.split(base(file));
+                final Optional<NumberMatch> number = new NumberMatcher(spexData.numbers(file.spexKey()), properties.matchThreshold())
+                        .match(base(file), Rules.parentName(file.file().path()));
+                final Map<String, Object> track = of("sourceKey", "archive:" + file.file().path(), "albumSourceKey", album.get("sourceKey"),
+                        "trackNumber", entry.getValue(),
+                        "title", number.map(n -> n.number().title()).filter(t -> !t.isBlank())
+                                .orElse(name.getValue().isBlank() ? base(file) : name.getValue()),
+                        "numberId", number.map(n -> SpexData.numberRef(file.spexKey(), n.number())).orElse(null),
+                        "file", proposal.file(file.file().sha256(), file.file().path(), file.file().name()));
 
-                if (file.file().primary() && covers.containsKey(file.groupKey())) {
-                    record.put("cover", covers.remove(file.groupKey()));
-                }
-                return record;
-            });
-            final Map.Entry<Integer, String> name = NumberMatcher.split(file.file().baseName());
-            final Optional<NumberMatch> number = new NumberMatcher(spexData.numbers(file.spexKey()), properties.matchThreshold())
-                    .match(file.file().baseName(), Rules.parentName(file.file().path()));
-            final Map<String, Object> track = of("sourceKey", "archive:" + file.file().path(), "albumSourceKey", album.get("sourceKey"),
-                    "trackNumber", name.getKey() >= 0 ? name.getKey() : null,
-                    "title", number.map(n -> n.number().title()).filter(t -> !t.isBlank())
-                            .orElse(name.getValue().isBlank() ? file.file().baseName() : name.getValue()),
-                    "numberId", number.map(n -> SpexData.numberRef(file.spexKey(), n.number())).orElse(null),
-                    "file", proposal.file(file.file().sha256(), file.file().path(), file.file().name()));
-
-            number.ifPresent(n -> track.put("_match", n.note()));
-            proposal.add(group, "tracks", track);
+                number.ifPresent(n -> track.put("_match", n.note()));
+                proposal.add(group, "tracks", track);
+            }
         }
         return proposal.build();
+    }
+
+    /** The file's name without the spex it starts with. */
+    private static String base(final Placed file) {
+        return NumberMatcher.withoutSpex(file.file().baseName(), file.spexKey());
+    }
+
+    /**
+     * The recordings of one folder that become tracks, with their track numbers, in order. Only what is clear is
+     * migrated; the rest is reported (with the reason) as not migrated, for a person to add:
+     * <ul>
+     * <li>every file numbered ({@code 6. NelSång.mp3}): all are tracks, by their numbers; a number two files share is
+     * ambiguous, and the one with the longer name is left out;</li>
+     * <li>some numbered, some not (takes, masters, rehearsals mixed with the finished recording): the numbered files
+     * only;</li>
+     * <li>none numbered (a record's files named after their songs): all are tracks, numbered 1, 2, … in the order of
+     * the spreadsheet's numbers they match, the rest after them by name.</li>
+     * </ul>
+     */
+    private Map<Placed, Integer> tracks(final Proposal.Builder proposal, final List<Placed> files) {
+        final Map<Placed, Integer> tracks = new LinkedHashMap<>();
+        final List<Placed> numbered = files.stream().filter(f -> NumberMatcher.split(base(f)).getKey() >= 0).toList();
+
+        if (numbered.isEmpty()) {
+            final Map<Placed, Integer> order = new LinkedHashMap<>();
+
+            files.stream().sorted(java.util.Comparator
+                            .comparing((Placed f) -> new NumberMatcher(spexData.numbers(f.spexKey()), properties.matchThreshold())
+                                    .match(base(f), Rules.parentName(f.file().path()))
+                                    .map(m -> m.number().position() == null ? Integer.MAX_VALUE : m.number().position()).orElse(Integer.MAX_VALUE))
+                            .thenComparing(f -> base(f)))
+                    .forEach(f -> order.put(f, order.size() + 1));
+            return order;
+        }
+
+        final Set<Integer> taken = new java.util.HashSet<>();
+
+        // Shortest name first: of two files with one number, the plain one ("2. Finalen") is the song, "2. Finalen (annan tagning)" a variant
+        final List<Placed> ordered = files.stream().sorted(java.util.Comparator
+                .comparing((Placed f) -> base(f).length()).thenComparing(f -> f.file().path())).toList();
+
+        for (final Placed file : ordered) {
+            final int number = NumberMatcher.split(base(file)).getKey();
+
+            if (number < 0) {
+                proposal.unplaced(file.file().path(), "not migrated: its folder mixes %d numbered and %d unnumbered recordings (takes, masters, "
+                        .formatted(numbered.size(), files.size() - numbered.size()) + "rehearsals?); only the numbered ones are tracks. Add it by hand");
+            } else if (!taken.add(number)) {
+                proposal.unplaced(file.file().path(), "not migrated: another recording in its folder has the same track number " + number
+                        + ". Add it by hand");
+            } else {
+                tracks.put(file, number);
+            }
+        }
+        return tracks.entrySet().stream().sorted(Map.Entry.comparingByValue())
+                .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new));
     }
 
     /** A video per file; the files of one folder that hold several (acts, parts) also make a collection. */

@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 
 /**
  * Step 6: what each proposal holds and what applying it gave, and what of the archive no rule places, as
- * {@code report.md} and {@code unassigned.tsv} in the work folder.
+ * {@code report.md}, {@code unassigned.tsv} and {@code not-migrated.tsv} in the work folder.
  */
 @Component
 public class Report {
@@ -46,6 +46,9 @@ public class Report {
         final StringBuilder out = new StringBuilder("# Content migration\n\n");
         final Path proposals = properties.work("proposals");
 
+        final StringBuilder notMigrated = new StringBuilder("proposal\treason\tpath\n");
+        final Map<String, Map<String, Integer>> reasons = new TreeMap<>();
+
         out.append("## Proposals\n\n| Proposal | App | Groups | Unmatched groups | Records | Files | Not placed | Applied |\n")
                 .append("|---|---|---:|---:|---:|---:|---:|---|\n");
         if (Files.isDirectory(proposals)) {
@@ -57,10 +60,27 @@ public class Report {
                     final Path result = properties.work("results", name + ".json");
                     final String totals = Files.exists(result) ? jsonMapper.readTree(result.toFile()).path("totals").toString() : "no";
 
+                    for (final Proposal.Unplaced unplaced : proposal.unplaced()) {
+                        // The part of the reason that is the same for every file: before a number or a name
+                        final String reason = unplaced.why().replaceAll("\\d+", "N");
+
+                        reasons.computeIfAbsent(name, k -> new TreeMap<>()).merge(reason, 1, Integer::sum);
+                        notMigrated.append(name).append('\t').append(unplaced.why().replace('\t', ' ')).append('\t').append(unplaced.path()).append('\n');
+                    }
                     out.append("| %s | %s | %d | %d | %d | %d | %d | %s |\n".formatted(name, proposal.app(), proposal.groups().size(),
                             unmatched, proposal.recordCount(), proposal.files().size(), proposal.unplaced().size(), totals));
                 }
             }
+        }
+
+        out.append("\n## Not migrated\n\nFiles a proposal saw and left out, with why; each is listed in not-migrated.tsv ")
+                .append("with its full reason. They are for a person to add by hand, or to leave out.\n\n");
+        if (reasons.isEmpty()) {
+            out.append("None.\n");
+        } else {
+            out.append("| Proposal | Files | Why |\n|---|---:|---|\n");
+            reasons.forEach((proposal, byReason) -> byReason.forEach((reason, count) ->
+                    out.append("| %s | %d | %s |\n".formatted(proposal, count, reason))));
         }
 
         final Map<String, long[]> unassigned = new TreeMap<>();
@@ -83,6 +103,7 @@ public class Report {
         unassigned.forEach((folder, n) -> out.append("| %s | %d | %d |\n".formatted(folder, n[0], n[1] / 1_000_000)));
         Files.writeString(properties.work("report.md"), out, StandardCharsets.UTF_8);
         Files.writeString(properties.work("unassigned.tsv"), tsv, StandardCharsets.UTF_8);
+        Files.writeString(properties.work("not-migrated.tsv"), notMigrated, StandardCharsets.UTF_8);
         log.info("Wrote {}", properties.work("report.md"));
     }
 

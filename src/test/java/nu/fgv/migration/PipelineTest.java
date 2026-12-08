@@ -7,6 +7,7 @@ import nu.fgv.migration.apps.SpexCatalog;
 import nu.fgv.migration.archive.Inventory;
 import nu.fgv.migration.propose.ArchivePlacer;
 import nu.fgv.migration.propose.MediaProposers;
+import nu.fgv.migration.propose.NumberMatcher;
 import nu.fgv.migration.propose.Proposal;
 import nu.fgv.migration.propose.SpexData;
 import nu.fgv.migration.propose.SpexarkivetProposer;
@@ -294,6 +295,75 @@ class PipelineTest {
         final Proposal spexgram = media.spexgram();
 
         assertThat(record(spexgram, "albums", 0)).containsEntry("kind", "Repetition").containsEntry("title", "Montgomery 1987 – Rephelg 2");
+    }
+
+    @Test
+    void aFolderThatMixesNumberedAndUnnumberedRecordingsOnlyGivesTheNumberedOnes() throws Exception {
+        final String folder = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Blandat/";
+
+        file(folder + "1. Entré.mp3", "a");
+        file(folder + "2. Finalen.mp3", "b");
+        file(folder + "2. Finalen (annan tagning).mp3", "b2");
+        file(folder + "Finalen_master.mp3", "c");
+        inventory.run();
+
+        final Proposal spexify = media.spexify();
+        final String album = "archive:" + MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Blandat";
+
+        assertThat(spexify.groups().stream().flatMap(g -> g.records().getOrDefault("tracks", List.of()).stream())
+                .filter(t -> album.equals(t.get("albumSourceKey"))))
+                .extracting(t -> t.get("trackNumber") + " " + t.get("title")).containsExactly("1 Entré", "2 Finalen");
+        assertThat(spexify.unplaced()).filteredOn(u -> u.path().startsWith(folder))
+                .extracting(Proposal.Unplaced::path)
+                .containsExactlyInAnyOrder(folder + "Finalen_master.mp3", folder + "2. Finalen (annan tagning).mp3");
+        assertThat(spexify.unplaced()).filteredOn(u -> u.path().endsWith("Finalen_master.mp3"))
+                .singleElement().satisfies(u -> assertThat(u.why()).startsWith("not migrated").contains("mixes 3 numbered and 1 unnumbered"));
+    }
+
+    @Test
+    void theSpexInAFileNameIsNotATrackNumber() throws Exception {
+        final String folder = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Inspelning/";
+
+        file(folder + MONTGOMERY + " - 2 Finalen.mp3", "b");
+        file(folder + MONTGOMERY + " - 1 Entré.mp3", "a");
+        file(folder + MONTGOMERY + " - 3 Extra.mp3", "c");
+        inventory.run();
+
+        final String album = "archive:" + MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Inspelning";
+
+        assertThat(media.spexify().groups().stream().flatMap(g -> g.records().getOrDefault("tracks", List.of()).stream())
+                .filter(t -> album.equals(t.get("albumSourceKey"))))
+                .extracting(t -> t.get("trackNumber") + " " + t.get("title")).containsExactly("1 Entré", "2 Finalen", "3 Extra");
+        assertThat(NumberMatcher.withoutSpex("1995 Snorre - 10 Blåsblues", "1995 Snorre")).isEqualTo("10 Blåsblues");
+        assertThat(NumberMatcher.withoutSpex("1995 Snorre2", "1995 Snorre")).isEqualTo("1995 Snorre2");
+        assertThat(NumberMatcher.withoutSpex("1995 Snorre", "1995 Snorre")).isEqualTo("1995 Snorre");
+    }
+
+    @Test
+    void aFolderWithNoNumbersGetsTrackNumbersInTheOrderOfTheSpreadsheet() throws Exception {
+        final String folder = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Skivan/";
+
+        file(folder + "Finalen.mp3", "b");
+        file(folder + "Entré.mp3", "a");
+        file(folder + "Okänd låt.mp3", "z");
+        inventory.run();
+
+        final String album = "archive:" + MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Skivan";
+
+        assertThat(media.spexify().groups().stream().flatMap(g -> g.records().getOrDefault("tracks", List.of()).stream())
+                .filter(t -> album.equals(t.get("albumSourceKey"))))
+                .extracting(t -> t.get("trackNumber") + " " + t.get("title")).containsExactly("1 Entré", "2 Finalen", "3 Okänd låt");
+    }
+
+    @Test
+    void aSheetThatCountsFromZeroIsShiftedToStartAtOne() throws Exception {
+        sheet(MONTGOMERY + "/Musik/Översikt/Primär Musik - Översikt/Musik - " + MONTGOMERY + ".xlsx",
+                "Ordning|Titel|Typ", "0.0|Festouvertyr|sång", "1.0|Entré|sång", "2.0|Finalen|Final");
+        inventory.run();
+
+        assertThat(spexipedia.propose().groups().stream().flatMap(g -> g.records().getOrDefault("numbers", List.of()).stream())
+                .map(n -> n.get("position") + " " + n.get("title")))
+                .containsExactly("1 Festouvertyr", "2 Entré", "3 Finalen");
     }
 
     @Test

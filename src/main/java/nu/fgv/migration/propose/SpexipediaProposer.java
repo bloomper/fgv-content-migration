@@ -178,9 +178,11 @@ public class SpexipediaProposer {
 
     private void numbers(final Proposal.Builder proposal, final Group group, final String folder, final String spexId) {
         int position = 0;
+        // Some sheets count from 0 (the overture): Spexipedia counts from 1, so every number moves up one
+        final int shift = spexData.numbers(folder).stream().anyMatch(n -> n.position() != null && n.position() == 0) ? 1 : 0;
 
         for (final NumberRow number : spexData.numbers(folder)) {
-            position = number.position() != null ? number.position() : position + 1;
+            position = number.position() != null ? number.position() + shift : position + 1;
 
             final Map<String, Object> record = of("sourceKey", SpexData.numberKey(folder, number), "spexId", spexId,
                     "position", position, "title", number.title().isBlank() ? "Nummer " + position : number.title());
