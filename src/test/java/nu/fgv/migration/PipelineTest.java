@@ -299,7 +299,7 @@ class PipelineTest {
 
     @Test
     void aFolderThatMixesNumberedAndUnnumberedRecordingsOnlyGivesTheNumberedOnes() throws Exception {
-        final String folder = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Blandat/";
+        final String folder = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Internskiva/";
 
         file(folder + "1. Entré.mp3", "a");
         file(folder + "2. Finalen.mp3", "b");
@@ -308,7 +308,7 @@ class PipelineTest {
         inventory.run();
 
         final Proposal spexify = media.spexify();
-        final String album = "archive:" + MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Blandat";
+        final String album = "archive:" + MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Internskiva";
 
         assertThat(spexify.groups().stream().flatMap(g -> g.records().getOrDefault("tracks", List.of()).stream())
                 .filter(t -> album.equals(t.get("albumSourceKey"))))
@@ -337,6 +337,23 @@ class PipelineTest {
         assertThat(NumberMatcher.withoutSpex("1995 Snorre - 10 Blåsblues", "1995 Snorre")).isEqualTo("10 Blåsblues");
         assertThat(NumberMatcher.withoutSpex("1995 Snorre2", "1995 Snorre")).isEqualTo("1995 Snorre2");
         assertThat(NumberMatcher.withoutSpex("1995 Snorre", "1995 Snorre")).isEqualTo("1995 Snorre");
+    }
+
+    @Test
+    void aSmallFolderOfNoParticularKindIsNotAnAlbum() throws Exception {
+        final String loose = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Ljudfiler explosion/";
+        final String skivan = MONTGOMERY + "/Musik/Ljudinspelning/Övrigt/Internskiva/";
+
+        file(loose + "boom.mp3", "a");
+        file(loose + "crash.mp3", "b");
+        file(skivan + "1 Entré.mp3", "c");
+        inventory.run();
+
+        final Proposal spexify = media.spexify();
+
+        assertThat(spexify.unplaced()).filteredOn(u -> u.path().startsWith(loose)).hasSize(2)
+                .allSatisfy(u -> assertThat(u.why()).startsWith("not migrated").contains("only 2 recordings"));
+        assertThat(keys(spexify, "albums")).doesNotContain("archive:" + loose.replaceAll("/$", ""));
     }
 
     @Test

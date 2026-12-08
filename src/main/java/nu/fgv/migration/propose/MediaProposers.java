@@ -24,6 +24,10 @@ import static nu.fgv.migration.propose.Records.of;
 @Component
 public class MediaProposers {
 
+    /** The kind a folder falls back to when its name says nothing; such a folder with fewer files than this is not an album. */
+    static final String OTHER = "Övrigt";
+    static final int MIN_OTHER_ALBUM = 3;
+
     private final ArchivePlacer placer;
     private final SpexData spexData;
     private final Rules rules;
@@ -62,7 +66,13 @@ public class MediaProposers {
             folders.computeIfAbsent(file.file().folder(), key -> new ArrayList<>()).add(file);
         }
         for (final List<Placed> files : folders.values()) {
-            for (final Map.Entry<Placed, Integer> entry : tracks(proposal, files).entrySet()) {
+            final Map<Placed, Integer> tracks = tracks(proposal, files);
+
+            if (!tracks.isEmpty() && tooSmall(tracks.keySet().iterator().next().kind(), tracks.size())) {
+                tracks.keySet().forEach(f -> proposal.unplaced(f.file().path(), tooSmallWhy(tracks.size(), tracks.size() == 1 ? "recording" : "recordings")));
+                continue;
+            }
+            for (final Map.Entry<Placed, Integer> entry : tracks.entrySet()) {
                 final Placed file = entry.getKey();
                 final Group group = proposal.group(file.groupKey(), file.matchNote());
                 final String albumKey = "archive:" + file.file().folder();
@@ -91,6 +101,15 @@ public class MediaProposers {
             }
         }
         return proposal.build();
+    }
+
+    /** Whether a folder of the kind and size is too small to be an album: a few stray files of no kind that anyone named. */
+    private static boolean tooSmall(final String kind, final int files) {
+        return OTHER.equalsIgnoreCase(kind) && files < MIN_OTHER_ALBUM;
+    }
+
+    private static String tooSmallWhy(final int files, final String what) {
+        return "not migrated: a folder of kind %s with only %d %s is too small to be an album. Add it by hand".formatted(OTHER, files, what);
     }
 
     /** The file's name without the spex it starts with. */
@@ -187,6 +206,7 @@ public class MediaProposers {
     public Proposal spexgram() {
         final Proposal.Builder proposal = Proposal.builder("spexgram", "spexgram", "albums", "items");
         final Map<String, Map<String, Object>> albums = new LinkedHashMap<>();
+        final Map<String, List<Placed>> folders = new LinkedHashMap<>();
 
         for (final Placed file : placer.place("spexgram", Set.of("spexgram.album"))) {
             final String type = rules.mediaType(file.file().path());
@@ -195,16 +215,24 @@ public class MediaProposers {
                 proposal.unplaced(file.file().path(), "not a photo or a video");
                 continue;
             }
+            folders.computeIfAbsent(file.file().folder(), key -> new ArrayList<>()).add(file);
+        }
+        for (final List<Placed> files : folders.values()) {
+            if (tooSmall(files.getFirst().kind(), files.size())) {
+                files.forEach(f -> proposal.unplaced(f.file().path(), tooSmallWhy(files.size(), files.size() == 1 ? "photo or video" : "photos and videos")));
+                continue;
+            }
+            for (final Placed file : files) {
+                final Group group = proposal.group(file.groupKey(), file.matchNote());
+                final String albumKey = "archive:" + file.file().folder();
+                final String folder = Rules.parentName(file.file().path());
 
-            final Group group = proposal.group(file.groupKey(), file.matchNote());
-            final String albumKey = "archive:" + file.file().folder();
-            final String folder = Rules.parentName(file.file().path());
-
-            albums.computeIfAbsent(albumKey, key -> proposal.add(group, "albums", of("sourceKey", key, "spexIds", ids(file),
-                    "kind", file.kind(),
-                    "title", folder.toLowerCase(java.util.Locale.ROOT).startsWith("primär ") ? title(file) : title(file) + " – " + folder)));
-            proposal.add(group, "items", of("sourceKey", "archive:" + file.file().path(), "albumSourceKey", albumKey,
-                    "file", proposal.file(file.file().sha256(), file.file().path(), file.file().name())));
+                albums.computeIfAbsent(albumKey, key -> proposal.add(group, "albums", of("sourceKey", key, "spexIds", ids(file),
+                        "kind", file.kind(),
+                        "title", folder.toLowerCase(java.util.Locale.ROOT).startsWith("primär ") ? title(file) : title(file) + " – " + folder)));
+                proposal.add(group, "items", of("sourceKey", "archive:" + file.file().path(), "albumSourceKey", albumKey,
+                        "file", proposal.file(file.file().sha256(), file.file().path(), file.file().name())));
+            }
         }
         return proposal.build();
     }
