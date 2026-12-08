@@ -189,7 +189,19 @@ public class SpexipediaProposer {
             final List<Map<String, Object>> credits = new ArrayList<>();
 
             number.fields().forEach((field, value) -> put(record, field, value));
-            number.credits().forEach((kind, names) -> names.forEach(name -> credits.add(of("kind", kind, "name", name))));
+            // The composer of a borrowed melody (Mozart, Taube, "Trad.") is not a spexare: Spexipedia keeps the name as it is,
+            // instead of leaving it unresolved for an editor, and does not take it for a spexare of that nickname
+            final String original = number.fields().get("originalTitle");
+            final boolean borrowed = original != null && !original.isBlank() && !"original".equalsIgnoreCase(original.strip());
+
+            number.credits().forEach((kind, names) -> names.forEach(name -> {
+                final Map<String, Object> credit = of("kind", kind, "name", name);
+
+                if (borrowed && "Musik".equalsIgnoreCase(kind)) {
+                    credit.put("outsideFgv", Boolean.TRUE);
+                }
+                credits.add(credit);
+            }));
             put(record, "credits", credits);
             if (number.title().isBlank()) {
                 record.put("_note", "no title in the spreadsheet");

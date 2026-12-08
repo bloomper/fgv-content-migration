@@ -265,7 +265,7 @@ class PipelineTest {
                 .containsEntry("shortDescription", "Ett spex om en general").containsKey("poster");
         assertThat(keys(proposal, "numbers")).containsExactly("archive:1987 Montgomery/Musik/1", "archive:1987 Montgomery/Musik/2");
         assertThat(record(proposal, "numbers", 0)).containsEntry("kind", "sång").containsEntry("originalTitle", "Yesterday")
-                .containsEntry("credits", List.of(Map.of("kind", "Musik", "name", "Lennon"), Map.of("kind", "Musik", "name", "McCartney"),
+                .containsEntry("credits", List.of(Map.of("kind", "Musik", "name", "Lennon", "outsideFgv", true), Map.of("kind", "Musik", "name", "McCartney", "outsideFgv", true),
                         Map.of("kind", "Text", "name", "Pelle")));
         assertThat(record(proposal, "characters", 0)).containsEntry("name", "Montgomery").containsKey("images");
         // The folder of a spex Spexipedia does not have is proposed, but not sent until someone matches it
