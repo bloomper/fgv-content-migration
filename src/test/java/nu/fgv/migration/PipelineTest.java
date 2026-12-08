@@ -68,7 +68,8 @@ class PipelineTest {
         public JsonNode graphql(final String app, final String query, final Map<String, Object> variables) {
             if (query.contains("spexAll")) {
                 return json.readTree("""
-                        {"spexAll": [{"id": "%s", "year": "1987", "title": "Montgomery", "revival": false, "parent": null}]}""".formatted(SPEX));
+                        {"spexAll": [{"id": "%s", "year": "1987", "title": "Montgomery", "revival": false, "parent": null},
+                                {"id": "0190a000-0000-7000-8000-000000000002", "year": "1990", "title": "Gagarin", "revival": false, "parent": null}]}""".formatted(SPEX));
             }
             if (query.contains("importBatch")) {
                 sent.add(Map.of("app", app, "input", variables.get("input")));
@@ -154,7 +155,7 @@ class PipelineTest {
 
         spexipedia = new SpexipediaProposer(placer, spexData, rules, properties);
         spexarkivet = new SpexarkivetProposer(placer, spexData, properties, rules);
-        media = new MediaProposers(placer, spexData, rules, properties);
+        media = new MediaProposers(placer, catalog, spexData, rules, properties);
         applier = new Applier(properties, apps, json);
 
         final String m = MONTGOMERY + "/";
@@ -337,6 +338,37 @@ class PipelineTest {
         assertThat(NumberMatcher.withoutSpex("1995 Snorre - 10 Blåsblues", "1995 Snorre")).isEqualTo("10 Blåsblues");
         assertThat(NumberMatcher.withoutSpex("1995 Snorre2", "1995 Snorre")).isEqualTo("1995 Snorre2");
         assertThat(NumberMatcher.withoutSpex("1995 Snorre", "1995 Snorre")).isEqualTo("1995 Snorre");
+    }
+
+    @Test
+    void videosAreTitledByWhatTheirNamesSayAndAFileNamedForAnotherSpexGoesWithIt() throws Exception {
+        final String folder = MONTGOMERY + "/Videoinspelning/Föreställning/";
+
+        file(folder + "1987_Montgomery_prolog.mp4", "m1");
+        file(folder + "1987_Montgomery_final.mp4", "m2");
+        // Stored in this spex's folder, but it is Gagarin's
+        file(folder + "1990_Gagarin_akt2.mp4", "g2");
+        file(MONTGOMERY + "/Videoinspelning/Buskföreställning/IMG_0001.MOV", "c1");
+        inventory.run();
+
+        final Proposal spexflix = media.spexflix();
+        final var videos = spexflix.groups().stream().flatMap(g -> g.records().getOrDefault("videos", List.of()).stream()).toList();
+
+        assertThat(videos).filteredOn(v -> String.valueOf(v.get("sourceKey")).endsWith("1987_Montgomery_prolog.mp4"))
+                .singleElement().satisfies(v -> assertThat(v.get("title")).isEqualTo("Montgomery 1987 – Prolog"));
+        assertThat(videos).filteredOn(v -> String.valueOf(v.get("sourceKey")).endsWith("IMG_0001.MOV"))
+                .singleElement().satisfies(v -> assertThat(String.valueOf(v.get("title"))).startsWith("Montgomery 1987 – ").doesNotContain("IMG"));
+        // The Gagarin file goes with Gagarin, and says so
+        assertThat(videos).filteredOn(v -> String.valueOf(v.get("sourceKey")).endsWith("1990_Gagarin_akt2.mp4"))
+                .singleElement().satisfies(v -> {
+                    assertThat(v.get("title")).isEqualTo("Gagarin 1990 – Akt 2");
+                    assertThat(v.get("spexIds")).isEqualTo(List.of("0190a000-0000-7000-8000-000000000002"));
+                    assertThat(String.valueOf(v.get("_note"))).contains("named for Gagarin 1990");
+                });
+        // The collection of the folder does not hold the video that went to another spex
+        assertThat(spexflix.groups().stream().flatMap(g -> g.records().getOrDefault("collections", List.of()).stream())
+                .filter(c -> String.valueOf(c.get("sourceKey")).endsWith("Föreställning")).findFirst().orElseThrow().get("videoSourceKeys"))
+                .isEqualTo(List.of("archive:" + folder + "1987_Montgomery_final.mp4", "archive:" + folder + "1987_Montgomery_prolog.mp4"));
     }
 
     @Test

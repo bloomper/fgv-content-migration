@@ -29,12 +29,15 @@ public class MediaProposers {
     static final int MIN_OTHER_ALBUM = 3;
 
     private final ArchivePlacer placer;
+    private final SpexCatalog catalog;
     private final SpexData spexData;
     private final Rules rules;
     private final MigrationProperties properties;
 
-    public MediaProposers(final ArchivePlacer placer, final SpexData spexData, final Rules rules, final MigrationProperties properties) {
+    public MediaProposers(final ArchivePlacer placer, final SpexCatalog catalog, final SpexData spexData, final Rules rules,
+                          final MigrationProperties properties) {
         this.placer = placer;
+        this.catalog = catalog;
         this.spexData = spexData;
         this.rules = rules;
         this.properties = properties;
@@ -168,7 +171,13 @@ public class MediaProposers {
                 .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (a, b) -> a, LinkedHashMap::new));
     }
 
-    /** A video per file; the files of one folder that hold several (acts, parts) also make a collection. */
+    /**
+     * A video per file; the files of one folder that hold several (acts, parts) also make a collection. A video is
+     * titled by its spex and what its name says beyond the year and the spex ("Bellman 2013 – Akt 1"); a camera's
+     * number says nothing, so such a video is numbered. A file named for another spex than the folder's ("2003_MataHari"
+     * in the folder of Gagarin) goes with the spex it names. (Files with the same content are already one, in
+     * {@link ArchivePlacer#place}: the first in the inventory is kept, so a copy in the wrong folder may be the one.)
+     */
     public Proposal spexflix() {
         final Proposal.Builder proposal = Proposal.builder("spexflix", "spexflix", "videos", "collections");
         final Map<String, List<Placed>> byFolder = new LinkedHashMap<>();
@@ -180,26 +189,129 @@ public class MediaProposers {
                 proposal.unplaced(file.file().path(), "not a video");
             }
         }
-        byFolder.forEach((folder, files) -> {
-            final Placed first = files.getFirst();
-            final Group group = proposal.group(first.groupKey(), first.matchNote());
-            final List<String> keys = new ArrayList<>();
 
+        record Entry(Placed file, SpexCatalog.@org.jspecify.annotations.Nullable Spex other) {
+        }
+
+        final List<Entry> entries = new ArrayList<>();
+
+        byFolder.values().forEach(files -> {
             files.sort(java.util.Comparator.comparing(p -> p.file().name()));
-            for (final Placed file : files) {
-                final String key = "archive:" + file.file().path();
+            files.forEach(file -> entries.add(new Entry(file, namedForOther(file).orElse(null))));
+        });
 
-                keys.add(key);
-                proposal.add(group, "videos", of("sourceKey", key, "spexIds", ids(file), "kind", file.kind(),
-                        "title", files.size() > 1 ? title(file) + " – " + file.file().baseName() : title(file),
-                        "year", year(file), "file", proposal.file(file.file().sha256(), file.file().path(), file.file().name())));
+        final Map<String, List<String>> collections = new LinkedHashMap<>();
+        final Map<String, Integer> numbered = new java.util.HashMap<>();
+        final Map<String, Placed> firstOf = new LinkedHashMap<>();
+        final List<Map<String, Object>> records = new ArrayList<>();
+
+        for (final Entry entry : entries) {
+            final Placed file = entry.file();
+            final String folder = file.file().folder();
+            final Group group = proposal.group(file.groupKey(), file.matchNote());
+            final String key = "archive:" + file.file().path();
+            final SpexCatalog.Spex other = entry.other();
+            final String spexTitle = other != null ? other.title() + " " + other.year() : title(file);
+            final List<String> names = other != null ? List.of(other.title()) : spexNames(file);
+            final boolean several = byFolder.get(folder).size() > 1;
+            final String label = FileTitles.label(file.file().baseName(), names);
+            final String title = !several ? spexTitle
+                    : spexTitle + " – " + (label != null ? label : file.kind() + " " + numbered.merge(folder, 1, Integer::sum));
+            final Map<String, Object> record = proposal.add(group, "videos", of("sourceKey", key,
+                    "spexIds", other != null ? List.of(other.id().toString()) : ids(file), "kind", file.kind(), "title", title,
+                    "year", other != null ? Integer.valueOf(other.year()) : year(file),
+                    "file", proposal.file(file.file().sha256(), file.file().path(), file.file().name())));
+
+            if (other != null) {
+                record.put("_note", "named for " + other.title() + " " + other.year() + ", but in the folder " + file.spexKey());
+            } else {
+                collections.computeIfAbsent(folder, f -> new ArrayList<>()).add(key);
+                firstOf.putIfAbsent(folder, file);
             }
-            if (files.size() > 1) {
-                proposal.add(group, "collections", of("sourceKey", "archive:" + folder,
+            records.add(record);
+        }
+        uniqueTitles(records);
+        collections.forEach((folder, keys) -> {
+            if (keys.size() > 1) {
+                final Placed first = firstOf.get(folder);
+
+                proposal.add(proposal.group(first.groupKey(), first.matchNote()), "collections", of("sourceKey", "archive:" + folder,
                         "title", title(first) + " – " + first.kind(), "videoSourceKeys", keys));
             }
         });
         return proposal.build();
+    }
+
+    /**
+     * The spex a file is named for when it is not the folder's: its name, after the year, starts with the title of
+     * another spex ("2003_MataHari" in the folder of Gagarin). Not when two spex have that title and the year does not
+     * tell which, and not for a title that is the folder spex's own or begins or ends the other's.
+     */
+    private java.util.Optional<SpexCatalog.Spex> namedForOther(final Placed file) {
+        final java.util.Optional<SpexCatalog.Spex> own = file.spex().spex();
+
+        if (own.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+
+        final String name = FileTitles.humanize(file.file().baseName());
+        final java.util.regex.Matcher year = java.util.regex.Pattern.compile("^((?:19|20)\\d{2})\\b[ \\-–:]*").matcher(name);
+        final String rest = compact(year.find() ? name.substring(year.end()) : name);
+        final String ownTitle = compact(own.get().title());
+        final List<SpexCatalog.Spex> matching = catalog.all().stream()
+                .filter(spex -> !spex.revival() && compact(spex.title()).length() >= 5 && rest.startsWith(compact(spex.title())))
+                .toList();
+
+        if (matching.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+
+        final int longest = matching.stream().mapToInt(spex -> compact(spex.title()).length()).max().orElse(0);
+        final List<SpexCatalog.Spex> best = matching.stream().filter(spex -> compact(spex.title()).length() == longest).toList();
+        final String chosen = compact(best.getFirst().title());
+
+        if (chosen.equals(ownTitle) || ownTitle.startsWith(chosen) || chosen.startsWith(ownTitle) || rest.startsWith(ownTitle)) {
+            return java.util.Optional.empty();
+        }
+        if (best.size() == 1) {
+            return java.util.Optional.of(best.getFirst());
+        }
+        return year.reset().find() ? best.stream().filter(spex -> spex.year().equals(year.group(1))).findFirst() : java.util.Optional.empty();
+    }
+
+    /** A title as letters and digits only, the way names and titles are compared. */
+    private static String compact(final String text) {
+        return nu.fgv.migration.Text.key(text).replace(" ", "");
+    }
+
+    /** The titles the file's spex goes by, for taking them off a file name: its own and its original's. */
+    private List<String> spexNames(final Placed file) {
+        return file.spex().spex().map(spex -> List.of(spex.title())).orElseGet(() ->
+                List.of(file.spexKey().replaceFirst("^(?:19|20)\\d{2}\\s+", "")));
+    }
+
+    /**
+     * Two videos of one spex with the same title get their kind, and any that still collide a number: "Arthur 2005
+     * (Buskföreställning)", "Aristoteles 2021 (Övrigt) 2".
+     */
+    static void uniqueTitles(final List<Map<String, Object>> records) {
+        final Map<String, List<Map<String, Object>>> byTitle = new LinkedHashMap<>();
+
+        records.forEach(record -> byTitle.computeIfAbsent(record.get("spexIds") + "|" + String.valueOf(record.get("title")).toLowerCase(java.util.Locale.ROOT),
+                k -> new ArrayList<>()).add(record));
+        byTitle.values().stream().filter(same -> same.size() > 1).forEach(same -> {
+            same.forEach(record -> record.put("title", record.get("title") + " (" + record.get("kind") + ")"));
+
+            final Map<String, Integer> counts = new java.util.HashMap<>();
+
+            same.forEach(record -> {
+                final int n = counts.merge(String.valueOf(record.get("title")), 1, Integer::sum);
+
+                if (n > 1) {
+                    record.put("title", record.get("title") + " " + n);
+                }
+            });
+        });
     }
 
     /** An album per folder of photos and videos. */

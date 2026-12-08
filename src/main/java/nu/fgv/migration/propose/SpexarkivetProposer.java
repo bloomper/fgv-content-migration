@@ -29,7 +29,7 @@ public class SpexarkivetProposer {
     private final nu.fgv.migration.Rules rules;
 
     /** The document kind of arrangement files that match no number. */
-    static final String UNMATCHED_KIND = "Övrigt";
+    static final String UNMATCHED_KIND = "Arrangemang";
 
     public SpexarkivetProposer(final ArchivePlacer placer, final SpexData spexData, final MigrationProperties properties,
                                final nu.fgv.migration.Rules rules) {
@@ -42,6 +42,7 @@ public class SpexarkivetProposer {
     public Proposal propose() {
         final Proposal.Builder proposal = Proposal.builder("archive", "archive", "documents", "documentVersions", "arrangements", "arrangementVersions");
         final Set<String> documents = new HashSet<>();
+        final List<Map<String, Object>> unmatched = new java.util.ArrayList<>();
         final Map<String, Map<String, Object>> versions = new LinkedHashMap<>();
 
         for (final Placed placed : placer.place("archive", Set.of("archive.document", "archive.arrangement"))) {
@@ -64,7 +65,7 @@ public class SpexarkivetProposer {
                 }
                 // A document of its own file must not share its key with the version: the archive keeps one kind per key
                 proposal.add(group, "documentVersions", of("sourceKey", perFile ? "archive:" + path + "#version" : "archive:" + path, "parentSourceKey", document,
-                        "label", placed.file().baseName(), "recommended", placed.file().primary() ? Boolean.TRUE : null,
+                        "label", FileTitles.humanize(placed.file().baseName()), "recommended", placed.file().primary() ? Boolean.TRUE : null,
                         "files", List.of(of("file", file, "title", placed.file().baseName()))));
                 continue;
             }
@@ -87,10 +88,11 @@ public class SpexarkivetProposer {
                             "title", placed.spex().spex().map(s -> "Arrangemang – " + s.title() + " – " + folder).orElse("Arrangemang – " + folder));
 
                     record.put("_note", "files of an arrangement folder that name no number of the spex; sort them by hand");
-                    proposal.add(group, "documents", record);
+                    record.put("_folder", placed.file().folder());
+                    unmatched.add(proposal.add(group, "documents", record));
                 }
                 proposal.add(group, "documentVersions", of("sourceKey", "archive:" + path, "parentSourceKey", document,
-                        "label", placed.file().baseName(), "files", List.of(of("file", file, "title", placed.file().baseName()))));
+                        "label", FileTitles.humanize(placed.file().baseName()), "files", List.of(of("file", file, "title", placed.file().baseName()))));
                 continue;
             }
 
@@ -113,7 +115,33 @@ public class SpexarkivetProposer {
             });
             files(versions.get(version)).add(of("file", file, "title", placed.file().baseName()));
         }
+        uniqueTitles(unmatched);
         return proposal.build();
+    }
+
+    /**
+     * Folders called "Orkester" or "Midi" are in every song's folder, so their documents all had one title: two that
+     * collide get the folder above too ("5. Låt / Orkester"), and any that still do, a number.
+     */
+    static void uniqueTitles(final List<Map<String, Object>> documents) {
+        final Map<String, List<Map<String, Object>>> byTitle = new LinkedHashMap<>();
+
+        documents.forEach(document -> byTitle.computeIfAbsent(document.get("spexId") + "|" + document.get("title"), k -> new java.util.ArrayList<>()).add(document));
+        byTitle.values().stream().filter(same -> same.size() > 1).forEach(same -> {
+            final Map<String, Integer> counts = new java.util.HashMap<>();
+
+            for (final Map<String, Object> document : same) {
+                final List<String> folders = List.of(String.valueOf(document.get("_folder")).split("/"));
+                final String last = folders.getLast();
+                final String above = folders.size() > 1 ? folders.get(folders.size() - 2) : null;
+                final String title = String.valueOf(document.get("title"));
+                final String unique = above == null ? title : title.substring(0, title.length() - last.length()) + above + " / " + last;
+                final int n = counts.merge(unique, 1, Integer::sum);
+
+                document.put("title", n > 1 ? unique + " (" + n + ")" : unique);
+            }
+        });
+        documents.forEach(document -> document.remove("_folder"));
     }
 
     /** The folders above a file, nearest first. */
