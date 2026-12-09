@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -176,11 +177,20 @@ public class WikiProposer {
         final Proposal.Builder target = Objects.requireNonNull(discography);
         final Group group = target.group(groupKey, match);
         final String key = (String) record.get("sourceKey");
-        final Map<String, Object> album = of("sourceKey", key, "kind", "skiva", "title", record.get("title"),
-                "catalogueNumber", record.get("catalogueNumber"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> tracks = (List<Map<String, Object>>) record.getOrDefault("tracks", List.of());
+        final List<SpexCatalog.Spex> spex = albumSpex(byId((String) record.get("spexId")),
+                tracks.stream().map(t -> (String) t.get("_spexFolder")).filter(Objects::nonNull)
+                        .map(f -> catalog.folder(f).spex()).flatMap(Optional::stream).toList());
+        // Spexify takes a track's number only from a spex of its album, so a compilation is about every spex it has
+        // numbers of, and of the kind Samlingsalbum, as is a record that says it is one (Samlings-LP III)
+        final boolean compilation = families(spex) > 1 || String.valueOf(record.get("title")).toLowerCase(Locale.ROOT).contains("samling")
+                || groupKey.toLowerCase(Locale.ROOT).contains("samling");
+        final Map<String, Object> album = of("sourceKey", key, "kind", compilation ? "samlingsalbum" : "skiva",
+                "title", record.get("title"), "catalogueNumber", record.get("catalogueNumber"));
 
-        if (record.get("spexId") != null) {
-            album.put("spexIds", List.of(record.get("spexId")));
+        if (!spex.isEmpty()) {
+            album.put("spexIds", spex.stream().map(s -> s.id().toString()).toList());
         }
         for (final String field : List.of("medium", "released", "recorded", "description", "_source")) {
             put(album, field, record.get(field));
@@ -190,9 +200,6 @@ public class WikiProposer {
         Optional.ofNullable((String) record.get("released")).flatMap(r -> year(r)).ifPresent(y -> album.put("year", Integer.valueOf(y)));
         album.put("_note", "From the old wiki or the song register; merge it with an album of the same recording from the archive's audio, if there is one");
         target.add(group, "albums", album);
-
-        @SuppressWarnings("unchecked")
-        final List<Map<String, Object>> tracks = (List<Map<String, Object>>) record.getOrDefault("tracks", List.of());
 
         for (int i = 0; i < tracks.size(); i++) {
             final Map<String, Object> track = new LinkedHashMap<>(tracks.get(i));
@@ -204,6 +211,45 @@ public class WikiProposer {
             put(out, "_number", track.get("_number"));
             target.add(group, "tracks", out);
         }
+    }
+
+    private SpexCatalog.@Nullable Spex byId(final @Nullable String id) {
+        return id == null ? null : catalog.all().stream().filter(s -> s.id().toString().equals(id)).findFirst().orElse(null);
+    }
+
+    /**
+     * The spex an album is about: its own, then the spex of its tracks' numbers in track order, one per family (an
+     * original and its revivals), as Spexify lets a revival's album have its original's numbers.
+     */
+    static List<SpexCatalog.Spex> albumSpex(final SpexCatalog.@Nullable Spex own, final List<SpexCatalog.Spex> ofTracks) {
+        final Map<UUID, SpexCatalog.Spex> byFamily = new LinkedHashMap<>();
+
+        if (own != null) {
+            byFamily.put(family(own), own);
+        }
+        ofTracks.forEach(s -> byFamily.putIfAbsent(family(s), s));
+        return List.copyOf(byFamily.values());
+    }
+
+    static int families(final List<SpexCatalog.Spex> spex) {
+        return (int) spex.stream().map(WikiProposer::family).distinct().count();
+    }
+
+    private static UUID family(final SpexCatalog.Spex spex) {
+        return spex.parentId() != null ? spex.parentId() : spex.id();
+    }
+
+    /**
+     * Each record a catalogue number names: {@code CEP 001/002} is a double EP, the song register's {@code CEP 001} and
+     * {@code CEP 002}.
+     */
+    static List<String> catalogueNumbers(final String catalogue) {
+        final Matcher m = Pattern.compile("^([A-ZÅÄÖ]+)\\s*(\\d+[a-z]?(?:\\s*/\\s*\\d+[a-z]?)+)$").matcher(catalogue.strip());
+
+        if (!m.matches()) {
+            return List.of(catalogue.strip());
+        }
+        return java.util.Arrays.stream(m.group(2).split("/")).map(n -> m.group(1) + " " + n.strip()).toList();
     }
 
     private void spexPage(final Proposal.Builder proposal, final Page page, final Template box, final Map<String, String> spexPaths,
@@ -301,7 +347,14 @@ public class WikiProposer {
         final List<Map<String, Object>> tracks = tracks(page.text());
 
         if (register != null) {
-            linkTracks((String) record.get("catalogueNumber"), tracks);
+            // The infobox and the page title may disagree (CLP 022 and CEP 022): the register's record is either
+            final Set<String> catalogues = new LinkedHashSet<>(catalogueNumbers((String) record.get("catalogueNumber")));
+            final Matcher titled = CATALOGUE.matcher(page.title());
+
+            if (titled.matches()) {
+                catalogues.addAll(catalogueNumbers(titled.group(2)));
+            }
+            linkTracks(List.copyOf(catalogues), tracks);
         }
         put(record, "tracks", tracks);
 
@@ -361,13 +414,20 @@ public class WikiProposer {
      * Links the record's tracks to numbers through the song register's rows for the record: the row of the same
      * place on the record or the most similar title, then its number in the spex' music spreadsheet.
      */
-    private void linkTracks(final String catalogue, final List<Map<String, Object>> tracks) {
-        final List<Entry> rows = Objects.requireNonNull(register).onRecord(catalogue);
+    private void linkTracks(final List<String> catalogues, final List<Map<String, Object>> tracks) {
+        final List<Entry> rows = new ArrayList<>();
 
+        for (final String catalogue : catalogues) {
+            final List<Entry> on = Objects.requireNonNull(register).onRecord(catalogue);
+
+            if (!on.isEmpty()) {
+                rows.addAll(on);
+                registerRecords.add(SongRegister.catalogueKey(catalogue));
+            }
+        }
         if (rows.isEmpty()) {
             return;
         }
-        registerRecords.add(SongRegister.catalogueKey(catalogue));
         for (int i = 0; i < tracks.size(); i++) {
             final Map<String, Object> track = tracks.get(i);
             final String title = String.valueOf(track.get("title"));
@@ -455,6 +515,7 @@ public class WikiProposer {
         return Objects.requireNonNull(register).link(row).map(linked -> {
             track.put("numberId", SpexData.numberRef(linked.spexFolder(), linked.number()));
             track.put("_number", linked.spexFolder() + " · " + linked.number().title() + " (" + row.source() + ", " + linked.match().how() + ")");
+            track.put("_spexFolder", linked.spexFolder());
             return linked.spexFolder();
         });
     }
