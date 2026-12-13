@@ -51,6 +51,8 @@ public class WikiProposer {
     private static final Pattern SIDE = Pattern.compile("(?i)'*\\s*(?:(?:sid|sida|side|skiva)\\s+(\\S+?)|([a-z]{2,5}-\\d{3}))'*\\s*$");
     private static final Pattern DISC = Pattern.compile("(?i)(?:cd|disc)\\s*(\\d+)");
     private static final String SPEXIFY_ONLY = "spexify-only";
+    /** The most spex a Spexify album can be about (its CatalogService.MAX_SPEX). */
+    static final int ALBUM_SPEX = 20;
     private static final String HEADING ="(?i)nr|titel|låt|spex|#";
     private static final Pattern LINK =Pattern.compile("\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|([^\\]]+))?]]");
     private static final Pattern DATE_NAMED = Pattern.compile("(?i)(\\d{1,2})\\s+(januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)\\s+((?:19|20)\\d\\d)");
@@ -188,6 +190,13 @@ public class WikiProposer {
         final List<SpexCatalog.Spex> spex = albumSpex(byId((String) record.get("spexId")),
                 tracks.stream().map(t -> (String) t.get("_spexFolder")).filter(Objects::nonNull)
                         .map(f -> catalog.folder(f).spex()).flatMap(Optional::stream).toList());
+        final List<Map<String, Object>> discs = spex.size() > ALBUM_SPEX ? discs(record) : List.of();
+
+        if (!discs.isEmpty()) {
+            // A box of more spex than an album can have (Pärlor och flugor, 50 years of spex) arrives as its discs
+            discs.forEach(disc -> addRecord(groupKey, match, disc));
+            return;
+        }
         // Spexify takes a track's number only from a spex of its album, so a compilation is about every spex it has
         // numbers of, and of the kind Samlingsalbum, as is a record that says it is one (Samlings-LP III) and a record of
         // no spex (Jubelspår, Innanför västarna): a spex's own record names its spex
@@ -199,7 +208,7 @@ public class WikiProposer {
         if (!spex.isEmpty()) {
             album.put("spexIds", spex.stream().map(s -> s.id().toString()).toList());
         }
-        for (final String field : List.of("medium", "released", "recorded", "description", "_source")) {
+        for (final String field : List.of("medium", "released", "recorded", "description", "_source", "_box")) {
             put(album, field, record.get(field));
         }
         put(album, "cover", record.get("front"));
@@ -218,6 +227,48 @@ public class WikiProposer {
             put(out, "_number", track.get("_number"));
             target.add(group, "tracks", out);
         }
+    }
+
+    /**
+     * A box's discs as records of their own, when its catalogue number names one record per disc ({@code CSCD 001-005})
+     * and its tracks are on discs {@code cd1} … of those; else none.
+     */
+    static List<Map<String, Object>> discs(final Map<String, Object> record) {
+        final List<String> catalogues = catalogueNumbers(String.valueOf(record.get("catalogueNumber")));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> tracks = (List<Map<String, Object>>) record.getOrDefault("tracks", List.of());
+        final Map<Integer, List<Map<String, Object>>> byDisc = new java.util.TreeMap<>();
+
+        for (final Map<String, Object> track : tracks) {
+            final Matcher disc = DISC.matcher(String.valueOf(track.get("side")));
+
+            if (!disc.matches() || Integer.parseInt(disc.group(1)) < 1 || Integer.parseInt(disc.group(1)) > catalogues.size()) {
+                return List.of();
+            }
+
+            final Map<String, Object> onDisc = new LinkedHashMap<>(track);
+
+            onDisc.remove("side");
+            byDisc.computeIfAbsent(Integer.parseInt(disc.group(1)), d -> new ArrayList<>()).add(onDisc);
+        }
+        if (catalogues.size() < 2 || byDisc.size() < 2) {
+            return List.of();
+        }
+
+        final List<Map<String, Object>> discs = new ArrayList<>();
+
+        byDisc.forEach((n, onDisc) -> {
+            final Map<String, Object> disc = new LinkedHashMap<>(record);
+
+            disc.put("sourceKey", record.get("sourceKey") + "/cd" + n);
+            disc.put("title", record.get("title") + " (CD " + n + ")");
+            disc.put("catalogueNumber", catalogues.get(n - 1));
+            disc.put("medium", "CD");
+            disc.put("tracks", onDisc);
+            disc.put("_box", record.get("catalogueNumber") + ", disc " + n + " of " + catalogues.size());
+            discs.add(disc);
+        });
+        return discs;
     }
 
     private SpexCatalog.@Nullable Spex byId(final @Nullable String id) {

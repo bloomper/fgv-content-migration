@@ -52,6 +52,30 @@ class WikiRecordsTest {
     }
 
     @Test
+    void aBoxIsCutIntoItsDiscs() {
+        final Map<String, Object> box = new java.util.LinkedHashMap<>(Map.of("sourceKey", "wiki:Pärlor och flugor - CSCD 001-005",
+                "title", "Pärlor och flugor", "catalogueNumber", "CSCD 001-002", "medium", "5CD", "released", "1998",
+                "tracks", List.of(Map.of("side", "cd1", "title", "Friarduett"), Map.of("side", "cd1", "title", "Torgduett"),
+                        Map.of("side", "cd2", "title", "Mamma Marys sång"))));
+        final List<Map<String, Object>> discs = WikiProposer.discs(box);
+
+        assertThat(discs).extracting(d -> d.get("sourceKey"), d -> d.get("title"), d -> d.get("catalogueNumber"), d -> d.get("medium"))
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("wiki:Pärlor och flugor - CSCD 001-005/cd1", "Pärlor och flugor (CD 1)", "CSCD 001", "CD"),
+                        org.assertj.core.groups.Tuple.tuple("wiki:Pärlor och flugor - CSCD 001-005/cd2", "Pärlor och flugor (CD 2)", "CSCD 002", "CD"));
+        assertThat(discs.getFirst().get("tracks")).isEqualTo(List.of(Map.of("title", "Friarduett"), Map.of("title", "Torgduett")));
+        assertThat(discs.getFirst().get("released")).isEqualTo("1998");
+    }
+
+    @Test
+    void aRecordWithoutDiscsIsNoBox() {
+        assertThat(WikiProposer.discs(Map.of("sourceKey", "wiki:x", "catalogueNumber", "CSCD 001-002",
+                "tracks", List.of(Map.of("side", "a", "title", "y"))))).isEmpty();
+        assertThat(WikiProposer.discs(Map.of("sourceKey", "wiki:x", "catalogueNumber", "CCD 010",
+                "tracks", List.of(Map.of("side", "cd1", "title", "y"), Map.of("side", "cd2", "title", "z"))))).isEmpty();
+    }
+
+    @Test
     void aBoxsDiscHeadingsAreNoTracks() {
         final String box = """
                 == Spårlista ==
