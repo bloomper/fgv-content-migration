@@ -49,7 +49,10 @@ public class WikiProposer {
     private static final Logger log = LoggerFactory.getLogger(WikiProposer.class);
     private static final Pattern CATALOGUE = Pattern.compile("^(.*?)\\s+-\\s+([A-ZÅÄÖ]{2,6}\\s*[\\d][\\d/ -]*[a-z]?)$");
     private static final Pattern SIDE = Pattern.compile("(?i)'*\\s*(?:(?:sid|sida|side|skiva)\\s+(\\S+?)|([a-z]{2,5}-\\d{3}))'*\\s*$");
-    private static final Pattern LINK = Pattern.compile("\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|([^\\]]+))?]]");
+    private static final Pattern DISC = Pattern.compile("(?i)(?:cd|disc)\\s*(\\d+)");
+    private static final String SPEXIFY_ONLY = "spexify-only";
+    private static final String HEADING ="(?i)nr|titel|låt|spex|#";
+    private static final Pattern LINK =Pattern.compile("\\[\\[([^\\]|#]+)(?:#[^\\]|]*)?(?:\\|([^\\]]+))?]]");
     private static final Pattern DATE_NAMED = Pattern.compile("(?i)(\\d{1,2})\\s+(januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)\\s+((?:19|20)\\d\\d)");
     private static final Pattern DATE_SLASH = Pattern.compile("(\\d{1,2})/(\\d{1,2})\\s*-?\\s*((?:19|20)\\d\\d)");
     private static final Pattern DATE_ISO = Pattern.compile("((?:19|20)\\d\\d)-(\\d\\d)-(\\d\\d)");
@@ -183,8 +186,9 @@ public class WikiProposer {
                 tracks.stream().map(t -> (String) t.get("_spexFolder")).filter(Objects::nonNull)
                         .map(f -> catalog.folder(f).spex()).flatMap(Optional::stream).toList());
         // Spexify takes a track's number only from a spex of its album, so a compilation is about every spex it has
-        // numbers of, and of the kind Samlingsalbum, as is a record that says it is one (Samlings-LP III)
-        final boolean compilation = families(spex) > 1 || String.valueOf(record.get("title")).toLowerCase(Locale.ROOT).contains("samling")
+        // numbers of, and of the kind Samlingsalbum, as is a record that says it is one (Samlings-LP III) and a record of
+        // no spex (Jubelspår, Innanför västarna): a spex's own record names its spex
+        final boolean compilation = families(spex) != 1 ||String.valueOf(record.get("title")).toLowerCase(Locale.ROOT).contains("samling")
                 || groupKey.toLowerCase(Locale.ROOT).contains("samling");
         final Map<String, Object> album = of("sourceKey", key, "kind", compilation ? "samlingsalbum" : "skiva",
                 "title", record.get("title"), "catalogueNumber", record.get("catalogueNumber"));
@@ -241,10 +245,22 @@ public class WikiProposer {
 
     /**
      * Each record a catalogue number names: {@code CEP 001/002} is a double EP, the song register's {@code CEP 001} and
-     * {@code CEP 002}.
+     * {@code CEP 002}; {@code CSCD 001-005} a box of five, {@code CSCD 001} to {@code CSCD 005}.
      */
     static List<String> catalogueNumbers(final String catalogue) {
-        final Matcher m = Pattern.compile("^([A-ZÅÄÖ]+)\\s*(\\d+[a-z]?(?:\\s*/\\s*\\d+[a-z]?)+)$").matcher(catalogue.strip());
+        final Matcher range = Pattern.compile("^([A-ZÅÄÖ]+)\\s*(\\d+)\\s*-\\s*(\\d+)$").matcher(catalogue.strip());
+
+        if (range.matches()) {
+            final int from = Integer.parseInt(range.group(2));
+            final int to = Integer.parseInt(range.group(3));
+
+            if (from < to && to - from < 20) {
+                return java.util.stream.IntStream.rangeClosed(from, to)
+                        .mapToObj(n -> range.group(1) + " " + ("%0" + range.group(2).length() + "d").formatted(n)).toList();
+            }
+        }
+
+        final Matcher m =Pattern.compile("^([A-ZÅÄÖ]+)\\s*(\\d+[a-z]?(?:\\s*/\\s*\\d+[a-z]?)+)$").matcher(catalogue.strip());
 
         if (!m.matches()) {
             return List.of(catalogue.strip());
@@ -299,7 +315,9 @@ public class WikiProposer {
     private void recording(final Proposal.Builder proposal, final Page page, final Template box, final Map<String, Page> byTitle,
                            final Map<String, String> spexPaths, final Map<String, String> targets) throws IOException {
         final String name = plain(field(box, "skivnamn")).isBlank() ? page.title() : plain(field(box, "skivnamn"));
-        final Matcher catalogue = CATALOGUE.matcher(name);
+        // The page's title over the infobox when both name a catalogue number (George Washington - CEP 022, an EP, has
+        // CLP 022 in its infobox, which is Christina's)
+        final Matcher catalogue = CATALOGUE.matcher(CATALOGUE.matcher(page.title()).matches() ? page.title() : name);
         final Group group = new Group(page.title(), match(catalogue.matches() ? "exact" : "none", catalogue.matches() ? 1 : 0,
                 catalogue.matches() ? "catalogue number from the title" : "no catalogue number in " + name), null, Map.of());
         final Map<String, Object> record = of("sourceKey", "wiki:" + page.title(),
@@ -366,9 +384,8 @@ public class WikiProposer {
         }
         addRecord(group.key(), group.match(), record);
         // The record is Spexify's: its old address leads to its spex page, where the records are shown
-        if (record.get("spexId") != null) {
-            targets.put(page.title(), "path:/spex/" + record.get("spexId"));
-        }
+        // A record of no spex (a compilation) has no page in Spexipedia for its old address
+        targets.put(page.title(), record.get("spexId") != null ? "path:/spex/" + record.get("spexId") : SPEXIFY_ONLY);
     }
 
     private void article(final Proposal.Builder proposal, final Page page, final Map<String, String> spexPaths,
@@ -387,7 +404,11 @@ public class WikiProposer {
     /** Old titles to where they went; the wiki's own redirects follow their target. */
     private void redirects(final Proposal.Builder proposal, final List<Page> pages, final Map<String, String> targets) {
         final Group group = proposal.group("Omdirigeringar", match("exact", 1, "old titles"));
+        final Map<String, String> byKey = new HashMap<>();
+        final Map<String, String> redirectsTo = new HashMap<>();
 
+        targets.forEach((title, target) -> byKey.putIfAbsent(Text.key(title), target));
+        pages.forEach(p -> Wikitext.redirect(p.text()).ifPresent(r -> redirectsTo.put(Text.key(p.title()), r)));
         for (final Page page : pages) {
             if (page.ns() != 0) {
                 continue;
@@ -397,8 +418,18 @@ public class WikiProposer {
             final Optional<String> redirect = Wikitext.redirect(page.text());
 
             if (redirect.isPresent()) {
-                target = targets.entrySet().stream().filter(e -> Text.key(e.getKey()).equals(Text.key(redirect.get())))
-                        .map(Map.Entry::getValue).findFirst().orElse(null);
+                // A redirect to a redirect (CCD 024 to Marie Curie - CCD 024 to Marie Curie - CCD 023) follows it
+                String to = redirect.get();
+
+                for (int hop = 0; hop < 5 && !byKey.containsKey(Text.key(to)) && redirectsTo.containsKey(Text.key(to)); hop++) {
+                    to = redirectsTo.get(Text.key(to));
+                }
+                target = byKey.get(Text.key(to));
+            }
+            if (SPEXIFY_ONLY.equals(target)) {
+                proposal.unplaced("wiki:" + page.title(), redirect.map(r -> "no redirect: leads to " + r + ", ").orElse("no redirect: ")
+                        + "a record of no spex, which is an album of Spexify (spexify-wiki), and Spexipedia has no page for it");
+                continue;
             }
             if (target == null) {
                 proposal.unplaced("wiki:" + page.title(), redirect.map(r -> "redirects to " + r + ", which went nowhere").orElse("went nowhere"));
@@ -416,26 +447,39 @@ public class WikiProposer {
      */
     private void linkTracks(final List<String> catalogues, final List<Map<String, Object>> tracks) {
         final List<Entry> rows = new ArrayList<>();
+        final List<List<Entry>> discs = new ArrayList<>();
 
         for (final String catalogue : catalogues) {
             final List<Entry> on = Objects.requireNonNull(register).onRecord(catalogue);
 
+            discs.add(on);
             if (!on.isEmpty()) {
                 rows.addAll(on);
                 registerRecords.add(SongRegister.catalogueKey(catalogue));
             }
         }
-        if (rows.isEmpty()) {
-            return;
-        }
+
+        String side = null;
+        int position = 0;
+
         for (int i = 0; i < tracks.size(); i++) {
             final Map<String, Object> track = tracks.get(i);
             final String title = String.valueOf(track.get("title"));
+            final Matcher disc = DISC.matcher(String.valueOf(track.get("side")));
+
+            // The place on its side or disc, as the register numbers the tracks of each record of a box
+            position = Objects.equals(side, track.get("side")) ? position + 1 : 1;
+            side = (String) track.get("side");
+
+            // A box's disc N is the register's Nth record of its catalogue numbers
+            final List<Entry> candidates = disc.matches() && Integer.parseInt(disc.group(1)) <= discs.size()
+                    && !discs.get(Integer.parseInt(disc.group(1)) - 1).isEmpty() ? discs.get(Integer.parseInt(disc.group(1)) - 1) : rows;
+            final int place = disc.matches() ? position : i + 1;
             Entry best = null;
             double bestScore = 0;
 
-            for (final Entry row : rows) {
-                final double score = Text.similarity(row.title(), title) + (row.track() != null && row.track() == i + 1 ? 0.3 : 0);
+            for (final Entry row : candidates) {
+                final double score = Text.similarity(row.title(), title) + (row.track() != null && row.track() == place ? 0.3 : 0);
 
                 if (score > bestScore) {
                     bestScore = score;
@@ -445,6 +489,11 @@ public class WikiProposer {
             if (best != null && bestScore >= 0.6) {
                 linkNumber(track, best);
             }
+            // Else the spex the wiki's track list names, and the number of that title in its music spreadsheet
+            if (!track.containsKey("numberId") && track.get("spex") instanceof String spex) {
+                linkNumber(track, new Entry("the wiki's track list", i, null, spex, null, title, "", "", null, null, false));
+            }
+            track.remove("spex");
         }
     }
 
@@ -547,6 +596,7 @@ public class WikiProposer {
         }
 
         String side = null;
+        int spexColumn = -1;
 
         for (final List<String> row : Wikitext.rows(text.substring(start, end))) {
             final List<String> cells = row.stream().map(c -> plain(c).strip()).filter(c -> !c.isEmpty()).toList();
@@ -557,13 +607,36 @@ public class WikiProposer {
 
             final Matcher sideRow = SIDE.matcher(cells.getFirst());
 
-            if (sideRow.matches() && cells.size() == 1) {
+            if (cells.size() > 1 && cells.stream().skip(1).anyMatch(c -> c.matches(HEADING))) {
+                // A heading row: "cd1 | Låt | Spex" starts a disc of a box, and may have a column of the track's spex
+                final Matcher disc = DISC.matcher(cells.getFirst());
+
+                if (disc.matches()) {
+                    side = "cd" + Integer.parseInt(disc.group(1));
+                } else if (sideRow.matches()) {
+                    side = sideRow.group(1) != null ? sideRow.group(1) : sideRow.group(2);
+                }
+                spexColumn = -1;
+                for (int c = 1; c < cells.size(); c++) {
+                    if (cells.get(c).equalsIgnoreCase("spex")) {
+                        spexColumn = c;
+                    }
+                }
+            } else if (cells.size() == 1 && DISC.matcher(cells.getFirst()).matches()) {
+                side = "cd" + Integer.parseInt(DISC.matcher(cells.getFirst()).replaceFirst("$1"));
+            } else if (sideRow.matches() && cells.size() == 1) {
                 side = sideRow.group(1) != null ? sideRow.group(1) : sideRow.group(2);
             } else {
-                final String title = cells.size() > 1 && cells.getFirst().matches("[A-Za-z]?\\d+[.:]?") ? cells.get(1) : cells.getFirst();
+                final boolean numbered = cells.size() > 1 && cells.getFirst().matches("[A-Za-z]?\\d+[.:]?");
+                final String title = numbered ? cells.get(1) : cells.getFirst();
 
-                if (!title.matches("(?i)nr|titel|låt|#")) {
-                    tracks.add(of("side", side, "title", title));
+                if (!title.matches(HEADING)) {
+                    final Map<String, Object> track = of("side", side, "title", title);
+
+                    if (numbered && spexColumn > 0 && spexColumn < cells.size()) {
+                        put(track, "spex", cells.get(spexColumn));
+                    }
+                    tracks.add(track);
                 }
             }
         }

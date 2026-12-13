@@ -58,11 +58,12 @@ public class Report {
                     final Proposal proposal = applier.load(name);
                     final long unmatched = proposal.groups().stream().filter(g -> Boolean.TRUE.equals(g.skip())).count();
                     final Path result = properties.work("results", name + ".json");
-                    final String totals = Files.exists(result) ? jsonMapper.readTree(result.toFile()).path("totals").toString() : "no";
+                    final String totals = !Files.exists(result) ? "no"
+                            : jsonMapper.readTree(result.toFile()).path("totals").toString()
+                            + (Files.getLastModifiedTime(result).compareTo(Files.getLastModifiedTime(file)) < 0 ? ", from before this proposal" : "");
 
                     for (final Proposal.Unplaced unplaced : proposal.unplaced()) {
-                        // The part of the reason that is the same for every file: before a number or a name
-                        final String reason = unplaced.why().replaceAll("\\d+", "N");
+                        final String reason = reasonGroup(unplaced.why());
 
                         reasons.computeIfAbsent(name, k -> new TreeMap<>()).merge(reason, 1, Integer::sum);
                         notMigrated.append(name).append('\t').append(unplaced.why().replace('\t', ' ')).append('\t').append(unplaced.path()).append('\n');
@@ -97,14 +98,29 @@ public class Report {
                 tsv.append(file.path()).append('\t').append(file.size()).append('\n');
             }
         }
-        out.append("\n## Archive files no rule places\n\n").append(files.size()).append(" files in the inventory. ")
-                .append("Each is listed in unassigned.tsv; add a rule to folders.tsv (target `skip` to leave it out).\n\n")
-                .append("| Folder | Files | MB |\n|---|---:|---:|\n");
-        unassigned.forEach((folder, n) -> out.append("| %s | %d | %d |\n".formatted(folder, n[0], n[1] / 1_000_000)));
+        final long count = unassigned.values().stream().mapToLong(n -> n[0]).sum();
+
+        out.append("\n## Archive files no rule places\n\n");
+        if (count == 0) {
+            out.append("None of the %d files in the inventory.\n".formatted(files.size()));
+        } else {
+            out.append("%d of the %d files in the inventory. ".formatted(count, files.size()))
+                    .append("Each is listed in unassigned.tsv; add a rule to folders.tsv (target `skip` to leave it out).\n\n")
+                    .append("| Folder | Files | MB |\n|---|---:|---:|\n");
+            unassigned.forEach((folder, n) -> out.append("| %s | %d | %d |\n".formatted(folder, n[0], n[1] / 1_000_000)));
+        }
         Files.writeString(properties.work("report.md"), out, StandardCharsets.UTF_8);
         Files.writeString(properties.work("unassigned.tsv"), tsv, StandardCharsets.UTF_8);
         Files.writeString(properties.work("not-migrated.tsv"), notMigrated, StandardCharsets.UTF_8);
         log.info("Wrote {}", properties.work("report.md"));
+    }
+
+    /**
+     * The part of a reason that is the same for every file it names: a count (only 2 photos, track number 3) as N, but
+     * not a year or a catalogue number (2012 Bröderna Lumière, SCLP 01, CSCD 006-007).
+     */
+    static String reasonGroup(final String why) {
+        return why.replaceAll("(?<![A-ZÅÄÖ] )(?<![\\d-])\\b\\d{1,3}\\b(?![\\d-])", "N");
     }
 
 }
