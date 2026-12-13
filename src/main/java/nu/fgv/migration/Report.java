@@ -14,8 +14,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
@@ -71,13 +74,22 @@ public class Report {
                     }
                     // What the application refused when the proposal was applied
                     if (Files.exists(result)) {
+                        Map<String, List<String>> recordFiles = null;
+
                         for (final JsonNode item : jsonMapper.readTree(result.toFile()).path("items")) {
                             if ("FAILED".equals(item.path("outcome").asString())) {
                                 final String message = item.path("message").asString("").replace('\t', ' ');
+                                final String sourceKey = item.path("sourceKey").asString();
 
-                                reasons.computeIfAbsent(name, k -> new TreeMap<>()).merge("failed on apply: " + failureGroup(message), 1, Integer::sum);
-                                notMigrated.append(name).append("\tfailed on apply: ").append(message).append('\t')
-                                        .append(item.path("sourceKey").asString()).append('\n');
+                                if (recordFiles == null) {
+                                    recordFiles = recordFiles(proposal);
+                                }
+                                // Every file of the record is lost with it, so each is listed for a person to add
+                                final List<String> paths = recordFiles.getOrDefault(sourceKey, List.of(sourceKey));
+
+                                reasons.computeIfAbsent(name, k -> new TreeMap<>()).merge("failed on apply: " + failureGroup(message), paths.size(), Integer::sum);
+                                paths.forEach(path -> notMigrated.append(name).append("\tfailed on apply: ").append(message).append('\t')
+                                        .append(path).append('\n'));
                             }
                         }
                     }
@@ -87,7 +99,7 @@ public class Report {
             }
         }
 
-        out.append("\n## Not migrated\n\nFiles a proposal saw and left out, and records the application refused on apply, with why; each is listed in not-migrated.tsv ")
+        out.append("\n## Not migrated\n\nFiles a proposal saw and left out, and the files of records the application refused on apply, with why; each is listed in not-migrated.tsv ")
                 .append("with its full reason. They are for a person to add by hand, or to leave out.\n\n");
         if (reasons.isEmpty()) {
             out.append("None.\n");
@@ -126,6 +138,41 @@ public class Report {
         Files.writeString(properties.work("unassigned.tsv"), tsv, StandardCharsets.UTF_8);
         Files.writeString(properties.work("not-migrated.tsv"), notMigrated, StandardCharsets.UTF_8);
         log.info("Wrote {}", properties.work("report.md"));
+    }
+
+    /**
+     * The files each record of a proposal sends, by its source key: their paths (archive-relative, or {@code work:…}),
+     * found wherever the record refers to a file ({@code {sha256, name}}). A record that sends no file is not listed.
+     */
+    static Map<String, List<String>> recordFiles(final Proposal proposal) {
+        final Map<String, List<String>> byKey = new HashMap<>();
+
+        for (final Proposal.Group group : proposal.groups()) {
+            for (final List<Map<String, Object>> records : group.records().values()) {
+                for (final Map<String, Object> record : records) {
+                    if (record.get("sourceKey") instanceof String sourceKey) {
+                        final Set<String> paths = new LinkedHashSet<>();
+
+                        collectFiles(record, proposal.files(), paths);
+                        if (!paths.isEmpty()) {
+                            byKey.put(sourceKey, List.copyOf(paths));
+                        }
+                    }
+                }
+            }
+        }
+        return byKey;
+    }
+
+    private static void collectFiles(final Object value, final Map<String, String> files, final Set<String> paths) {
+        if (value instanceof Map<?, ?> map) {
+            if (map.get("sha256") instanceof String sha256 && files.containsKey(sha256)) {
+                paths.add(files.get(sha256));
+            }
+            map.values().forEach(v -> collectFiles(v, files, paths));
+        } else if (value instanceof List<?> list) {
+            list.forEach(v -> collectFiles(v, files, paths));
+        }
     }
 
     /** An application's message without the file it names: "Filtypen tillåts inte i arkivet: x.mid (application/x-sibelius)." */

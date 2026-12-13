@@ -1,6 +1,10 @@
 package nu.fgv.migration;
 
+import nu.fgv.migration.propose.Proposal;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,5 +29,22 @@ class ReportTest {
         assertThat(Report.failureGroup("Filtypen tillåts inte i arkivet: ~$kgrund.docx (application/x-ms-owner)."))
                 .isEqualTo("Filtypen tillåts inte i arkivet (application/x-ms-owner)");
         assertThat(Report.failureGroup("Fältet parentSourceKey är inte giltigt.")).isEqualTo("Fältet parentSourceKey är inte giltigt.");
+    }
+
+    @Test
+    void listsTheFilesOfEachRecordByItsSourceKey() {
+        final Proposal.Builder builder = Proposal.builder("archive", "archive", "documents", "documentVersions");
+        final Proposal.Group group = builder.group("2011 Marie Curie", Map.of("how", "exact"));
+
+        builder.add(group, "documents", Map.of("sourceKey", "archive:doc", "title", "Arrangemang"));
+        builder.add(group, "documentVersions", Map.of("sourceKey", "archive:doc/v1", "files", List.of(
+                Map.of("file", builder.file("aaa", "2011 Marie Curie/15/KonjAcapella.mid", "KonjAcapella.mid"), "title", "mid"),
+                Map.of("file", builder.file("bbb", "2011 Marie Curie/15/KonjAcapella.pdf", "KonjAcapella.pdf"), "title", "pdf"))));
+        builder.add(group, "documentVersions", Map.of("sourceKey", "archive:doc/v2",
+                "poster", builder.file("aaa", "elsewhere/KonjAcapella.mid", "KonjAcapella.mid")));
+
+        assertThat(Report.recordFiles(builder.build())).containsOnly(
+                Map.entry("archive:doc/v1", List.of("2011 Marie Curie/15/KonjAcapella.mid", "2011 Marie Curie/15/KonjAcapella.pdf")),
+                Map.entry("archive:doc/v2", List.of("2011 Marie Curie/15/KonjAcapella.mid")));
     }
 }
