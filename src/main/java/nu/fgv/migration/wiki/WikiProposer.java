@@ -57,6 +57,9 @@ public class WikiProposer {
     private static final Pattern DATE_SLASH = Pattern.compile("(\\d{1,2})/(\\d{1,2})\\s*-?\\s*((?:19|20)\\d\\d)");
     private static final Pattern DATE_ISO = Pattern.compile("((?:19|20)\\d\\d)-(\\d\\d)-(\\d\\d)");
     private static final Pattern YEAR = Pattern.compile("(?<!\\d)((?:19|20)\\d\\d)(?!\\d)");
+    /** A number of performances that says nothing more: "12", "12 st", "1st", "12 st." */
+    private static final Pattern PERFORMANCES = Pattern.compile("(?i)(\\d{1,5})\\s*(?:st\\.?)?");
+    private static final Pattern FIRST_NUMBER = Pattern.compile("\\d{1,5}");
     private static final List<String> MONTHS = List.of("januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti",
             "september", "oktober", "november", "december");
 
@@ -289,7 +292,18 @@ public class WikiProposer {
                 final int at = value.indexOf(" i ");
 
                 rules.wikiField("spex", "première.plats").filter(t -> at > 0)
-                        .ifPresent(t -> facts.add(of("kind", t.substring(5), "value", value.substring(at + 3).strip())));
+                        .ifPresent(t -> place(record, facts, t, value.substring(at + 3).strip()));
+            } else if ("performances".equals(target.get())) {
+                final Performances performances = performances(value);
+
+                if (performances.number() != null) {
+                    record.put("performances", performances.number());
+                }
+                if (performances.note() != null) {
+                    record.put("_note", performances.note());
+                }
+            } else if ("venues".equals(target.get())) {
+                record.put("venues", List.of(value));
             } else if (target.get().startsWith("fact:")) {
                 facts.add(of("kind", target.get().substring(5), "value", value));
             } else {
@@ -691,6 +705,35 @@ public class WikiProposer {
     static String plain(final String wikitext) {
         return LINK.matcher(wikitext).replaceAll(m -> Matcher.quoteReplacement(m.group(2) != null ? m.group(2) : m.group(1)))
                 .replaceAll("(?i)<br\\s*/?>", ", ").replaceAll("<[^>]+>", "").replace("'''", "").replace("''", "").strip();
+    }
+
+    /** A value the rules send to a fact, or to the page's venues. */
+    private static void place(final Map<String, Object> record, final List<Map<String, Object>> facts, final String target, final String value) {
+        if ("venues".equals(target)) {
+            record.put("venues", List.of(value));
+        } else if (target.startsWith("fact:")) {
+            facts.add(of("kind", target.substring(5), "value", value));
+        }
+    }
+
+    /**
+     * The number of performances, and a note for a person when the wiki said more than a number ("31 st + 1nyupps",
+     * "34st(?)") or no number at all ("? st"): the first number is taken.
+     */
+    record Performances(@Nullable Integer number, @Nullable String note) {
+    }
+
+    static Performances performances(final String text) {
+        final String value = text.strip();
+
+        if (PERFORMANCES.matcher(value).matches()) {
+            return new Performances(Integer.valueOf(FIRST_NUMBER.matcher(value).results().findFirst().orElseThrow().group()), null);
+        }
+
+        final Matcher first = FIRST_NUMBER.matcher(value);
+        final String note = "the old wiki says \"" + value + "\" performances; check the number";
+
+        return first.find() ? new Performances(Integer.valueOf(first.group()), note) : new Performances(null, note);
     }
 
     /** yyyy-mm-dd from {@code 15 april 1967}, {@code 13/10 1967} or {@code 1967-04-15}. */

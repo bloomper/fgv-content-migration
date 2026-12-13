@@ -69,6 +69,18 @@ class WikitextTest {
     }
 
     @Test
+    void takesTheFirstNumberOfPerformancesAndNotesWhatElseTheWikiSays() {
+        assertThat(WikiProposer.performances("33 st")).isEqualTo(new WikiProposer.Performances(33, null));
+        assertThat(WikiProposer.performances("1st")).isEqualTo(new WikiProposer.Performances(1, null));
+        assertThat(WikiProposer.performances("7")).isEqualTo(new WikiProposer.Performances(7, null));
+        assertThat(WikiProposer.performances("12st +1nyupps").number()).isEqualTo(12);
+        assertThat(WikiProposer.performances("12st +1nyupps").note()).contains("12st +1nyupps");
+        assertThat(WikiProposer.performances("34st(?)").number()).isEqualTo(34);
+        assertThat(WikiProposer.performances("? st")).isEqualTo(new WikiProposer.Performances(null,
+                "the old wiki says \"? st\" performances; check the number"));
+    }
+
+    @Test
     void convertsMarkupToMarkdown() {
         final String text = """
                 [[Bild:Adriancuppokal.jpg|thumb|Pokalen]]

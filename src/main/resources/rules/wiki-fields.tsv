@@ -1,8 +1,9 @@
 # <infobox>.<field> of the old wiki	field of the record, fact:<fact kind>, or ignore. Fields not named are ignored.
+# venues takes one venue; performances takes the first number of a free text such as "12 st" or "31 st + 1nyupps".
 # Infobox spex → the spex page. Its board and tasks are Spexregister's; the poster and vest come from the archive.
 spex.première	premiere
-spex.première.plats	fact:Spelplats
-spex.föreställningar	fact:Antal föreställningar
+spex.première.plats	venues
+spex.föreställningar	performances
 # Infobox skiva → a recording
 skiva.media	medium
 skiva.utgiven	released
