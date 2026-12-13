@@ -3,6 +3,7 @@ package nu.fgv.migration.apps;
 import nu.fgv.migration.MigrationProperties;
 import nu.fgv.migration.propose.Proposal;
 import nu.fgv.migration.propose.Proposal.Group;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,6 +24,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+
+import static nu.fgv.migration.propose.Records.of;
 
 /**
  * Step 3 (and 4, as a dry run): sends a proposal through its application's import API. Files first, each once; then
@@ -86,6 +90,7 @@ public class Applier {
         final List<Map<String, Object>> results = new ArrayList<>();
         final Set<String> uploaded = new HashSet<>();
         final List<List<Group>> batches = batches(proposal);
+        final Set<String> triedCreated = new HashSet<>();
 
         log.info("{} {} to {}: {} records in {} batches", dryRun ? "Trying" : "Applying", name, proposal.app(),
                 proposal.recordCount(), batches.size());
@@ -125,10 +130,29 @@ public class Applier {
             variables.put("dryRun", dryRun);
 
             final JsonNode result = apps.graphql(proposal.app(), BATCH, variables).path("importBatch");
+            final Map<String, Map<String, Object>> sentByKey = new HashMap<>();
 
+            batches.get(b).forEach(group -> group.records().values().forEach(records ->
+                    records.forEach(r -> sentByKey.put(String.valueOf(r.get("sourceKey")), r))));
             for (final JsonNode item : result.path("items")) {
+                final String sourceKey = item.path("sourceKey").asString();
+                final Optional<String> earlier = dryRun && "FAILED".equals(item.path("outcome").asString())
+                        ? createdEarlier(sentByKey.get(sourceKey), triedCreated) : Optional.empty();
+
+                if (earlier.isPresent()) {
+                    // A dry run keeps nothing, so a record of a group cut over two batches cannot find its parent from
+                    // the earlier batch; an apply does
+                    totals.merge("untried", 1, Integer::sum);
+                    results.add(of("kind", item.path("kind").asString(), "sourceKey", sourceKey, "outcome", "UNTRIED",
+                            "message", "not tried: it refers to " + earlier.get() + ", which this dry run created in an earlier batch and did not keep"));
+                    continue;
+                }
+
                 final String outcome = item.path("outcome").asString();
 
+                if (dryRun && "CREATED".equals(outcome)) {
+                    triedCreated.add(sourceKey);
+                }
                 totals.merge(outcome.toLowerCase(java.util.Locale.ROOT), 1, Integer::sum);
                 if (!dryRun && !item.path("id").isNull() && !"FAILED".equals(outcome)) {
                     ids.put(item.path("sourceKey").asString(), item.path("id").asString());
@@ -150,6 +174,16 @@ public class Applier {
         jsonMapper.writer().with(SerializationFeature.INDENT_OUTPUT).writeValue(out.toFile(),
                 Map.of("proposal", name, "app", proposal.app(), "dryRun", dryRun, "totals", totals, "items", results));
         log.info("{}: {}; details in {}", name, totals, out);
+    }
+
+    /** The first source key the record refers to (parentSourceKey, albumSourceKey …) that a dry run created in an earlier batch. */
+    static Optional<String> createdEarlier(final @Nullable Map<String, Object> record, final Set<String> created) {
+        if (record == null) {
+            return Optional.empty();
+        }
+        return record.entrySet().stream()
+                .filter(e -> e.getKey().endsWith("SourceKey") && !e.getKey().startsWith("_") && e.getValue() instanceof String)
+                .map(e -> (String) e.getValue()).filter(created::contains).findFirst();
     }
 
     public int forget(final String app, final String sourcePrefix) {

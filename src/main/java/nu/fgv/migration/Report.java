@@ -7,6 +7,7 @@ import nu.fgv.migration.propose.Proposal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -68,13 +69,25 @@ public class Report {
                         reasons.computeIfAbsent(name, k -> new TreeMap<>()).merge(reason, 1, Integer::sum);
                         notMigrated.append(name).append('\t').append(unplaced.why().replace('\t', ' ')).append('\t').append(unplaced.path()).append('\n');
                     }
+                    // What the application refused when the proposal was applied
+                    if (Files.exists(result)) {
+                        for (final JsonNode item : jsonMapper.readTree(result.toFile()).path("items")) {
+                            if ("FAILED".equals(item.path("outcome").asString())) {
+                                final String message = item.path("message").asString("").replace('\t', ' ');
+
+                                reasons.computeIfAbsent(name, k -> new TreeMap<>()).merge("failed on apply: " + failureGroup(message), 1, Integer::sum);
+                                notMigrated.append(name).append("\tfailed on apply: ").append(message).append('\t')
+                                        .append(item.path("sourceKey").asString()).append('\n');
+                            }
+                        }
+                    }
                     out.append("| %s | %s | %d | %d | %d | %d | %d | %s |\n".formatted(name, proposal.app(), proposal.groups().size(),
                             unmatched, proposal.recordCount(), proposal.files().size(), proposal.unplaced().size(), totals));
                 }
             }
         }
 
-        out.append("\n## Not migrated\n\nFiles a proposal saw and left out, with why; each is listed in not-migrated.tsv ")
+        out.append("\n## Not migrated\n\nFiles a proposal saw and left out, and records the application refused on apply, with why; each is listed in not-migrated.tsv ")
                 .append("with its full reason. They are for a person to add by hand, or to leave out.\n\n");
         if (reasons.isEmpty()) {
             out.append("None.\n");
@@ -113,6 +126,11 @@ public class Report {
         Files.writeString(properties.work("unassigned.tsv"), tsv, StandardCharsets.UTF_8);
         Files.writeString(properties.work("not-migrated.tsv"), notMigrated, StandardCharsets.UTF_8);
         log.info("Wrote {}", properties.work("report.md"));
+    }
+
+    /** An application's message without the file it names: "Filtypen tillåts inte i arkivet: x.mid (application/x-sibelius)." */
+    static String failureGroup(final String message) {
+        return reasonGroup(message.replaceFirst(":\\s+[^:]+?\\s+\\(([^()]+)\\)\\.?$", " ($1)"));
     }
 
     /**

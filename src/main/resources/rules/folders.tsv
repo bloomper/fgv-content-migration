@@ -21,6 +21,7 @@
 **/*.msi	skip
 **/*.dmg	skip
 **/*.ini	skip
+**/~$*	skip			an Office lock file, not a document
 **/*.app/**	skip			a program
 **/*.logicx/**	skip			a Logic project's own files
 

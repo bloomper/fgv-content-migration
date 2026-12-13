@@ -50,6 +50,7 @@ class RulesTest {
         assertThat(target("2013 Bellman/Allmänt/Övrigt/Directionen 17-18/Casseur 1718/Casseurstestamente 2015.pdf")).isEqualTo("archive.document");
         assertThat(target("2006 Casanova/Bilder/Övrigt/Sminkningar/a.jpg")).startsWith("spexgram.album+");
         assertThat(target("2025 Ask Och Embla/Teknik/Ljus/Capture/RunAn zip.app/Contents/Info.plist")).isEqualTo("skip");
+        assertThat(target("2012 Bröderna Lumière/Manus/Övrigt/Bakgrund/~$kgrund.docx")).isEqualTo("skip");
     }
 
     @Test

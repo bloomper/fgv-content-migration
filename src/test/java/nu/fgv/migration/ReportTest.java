@@ -17,4 +17,13 @@ class ReportTest {
                 .isEqualTo("redirects to Chalmersspexets samlings-LP I - SCLP 01, which went nowhere");
         assertThat(Report.reasonGroup("redirects to Jubelspår - CSCD 006-007")).isEqualTo("redirects to Jubelspår - CSCD 006-007");
     }
+
+    @Test
+    void groupsFailuresWithoutTheFileTheyName() {
+        assertThat(Report.failureGroup("Filtypen tillåts inte i arkivet: KonjAcapella.mid (application/x-sibelius)."))
+                .isEqualTo("Filtypen tillåts inte i arkivet (application/x-sibelius)");
+        assertThat(Report.failureGroup("Filtypen tillåts inte i arkivet: ~$kgrund.docx (application/x-ms-owner)."))
+                .isEqualTo("Filtypen tillåts inte i arkivet (application/x-ms-owner)");
+        assertThat(Report.failureGroup("Fältet parentSourceKey är inte giltigt.")).isEqualTo("Fältet parentSourceKey är inte giltigt.");
+    }
 }
