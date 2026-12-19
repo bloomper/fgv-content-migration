@@ -102,6 +102,7 @@ class RulesTest {
         final Rules rules = rules();
 
         assertThat(rules.informationField("Spexbeskrivning - kort")).contains("shortDescription");
+        assertThat(rules.informationField("Rebus - Lösning")).contains("rebusSolutionText");
         assertThat(rules.numberColumn("Kompositör")).contains("credit:Musik");
         assertThat(rules.wikiField("spex", "Première")).contains("premiere");
         assertThat(rules.mediaType("a/b/IMG.JPG")).isEqualTo("image");

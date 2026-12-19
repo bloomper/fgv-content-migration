@@ -161,7 +161,7 @@ class PipelineTest {
         final String m = MONTGOMERY + "/";
 
         sheet(m + "Allmänt/Information - " + MONTGOMERY + ".xlsx", "Fält|Värde", "Spexgeneration|Nya spexet",
-                "Spexbeskrivning - kort|Ett spex om en general", "Affisch|");
+                "Spexbeskrivning - kort|Ett spex om en general", "Rebus - Lösning|Berget Monte och Gomery", "Affisch|");
         sheet(m + "Musik/Översikt/Primär Musik - Översikt/Musik - " + MONTGOMERY + ".xlsx",
                 "Ordning|Titel|Typ|Originalsång|Kompositör|Textförfattare", "1.0|Entré|sång|Yesterday|Lennon och McCartney|Pelle",
                 "2.0|Finalen|Final|||");
@@ -262,7 +262,8 @@ class PipelineTest {
         final Proposal proposal = spexipedia.propose();
 
         assertThat(record(proposal, "pages", 0)).containsEntry("spexId", SPEX).doesNotContainKey("generation")
-                .containsEntry("shortDescription", "Ett spex om en general").containsKey("poster");
+                .containsEntry("shortDescription", "Ett spex om en general")
+                .containsEntry("rebusSolutionText", "Berget Monte och Gomery").containsKey("poster");
         assertThat(keys(proposal, "numbers")).containsExactly("archive:1987 Montgomery/Musik/1", "archive:1987 Montgomery/Musik/2");
         assertThat(record(proposal, "numbers", 0)).containsEntry("kind", "sång").containsEntry("originalTitle", "Yesterday")
                 .containsEntry("credits", List.of(Map.of("kind", "Musik", "name", "Lennon", "outsideFgv", true), Map.of("kind", "Musik", "name", "McCartney", "outsideFgv", true),
